@@ -19,7 +19,7 @@ public enum TranscriptionStage: Sendable, Equatable {
     case transcribing(Double)
 }
 
-/// WhisperKit nie deklaruje Sendable; dostęp do instancji porządkuje aktor Transcriber.
+/// WhisperKit is not declared Sendable; the Transcriber actor serializes access to it.
 private struct KitBox: @unchecked Sendable {
     let kit: WhisperKit
 }
@@ -82,10 +82,10 @@ public actor Transcriber {
         let words = Self.assemble(
             timings.map { ($0.word, Double($0.start), Double($0.end)) }, duration: duration)
         guard !words.isEmpty else { throw SmokeyError.noSpeech }
-        return Transcript(language: resolvedLanguage ?? results.first?.language ?? "pl", words: words)
+        return Transcript(language: resolvedLanguage ?? results.first?.language ?? "en", words: words)
     }
 
-    /// Whisper oznacza początek słowa spacją; fragment bez spacji należy do poprzedniego słowa.
+    /// Whisper marks the start of a word with a space; a piece without one belongs to the previous word.
     static func assemble(_ raw: [(text: String, start: Double, end: Double)], duration: Double) -> [CaptionWord] {
         var words: [CaptionWord] = []
         for item in raw {
@@ -105,7 +105,7 @@ public actor Transcriber {
         return words
     }
 
-    /// Wczytywania modelu nie da się przerwać, więc po anulowaniu kończy się w tle i służy następnej próbie.
+    /// Loading a model cannot be interrupted, so after a cancel it finishes in the background and serves the next attempt.
     private func loadKit(onStage: @escaping StageHandler) async throws -> WhisperKit {
         if let kit { return kit }
         let folder = try await ensureModel(onStage: onStage)
@@ -125,7 +125,7 @@ public actor Transcriber {
             self.kit = kit
             return kit
         } catch {
-            // Bez znacznika następna próba sprawdzi i uzupełni pliki modelu.
+            // Without the marker, the next attempt verifies and completes the model files.
             try? FileManager.default.removeItem(at: installedMarker)
             throw SmokeyError.modelLoad(error.localizedDescription)
         }

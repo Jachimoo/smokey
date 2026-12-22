@@ -6,13 +6,13 @@ setvbuf(stdout, nil, _IOLBF, 0)
 let args = Array(CommandLine.arguments.dropFirst())
 
 let usage = """
-    użycie:
-      smokey-cli transcribe <film> <transkrypcja.json> [auto]
-      smokey-cli export <film> <transkrypcja.json> <wynik.mp4> [preset] [styl pierwszego napisu]
-      smokey-cli verify <film> <transkrypcja.json> <wynik.mp4> [preset] [styl pierwszego napisu]
-      smokey-cli sample <landscape|portrait|hdr|silent> <wynik.mp4> [mowa.aiff]
-      smokey-cli style <preset> <landscape|portrait> <wynik.png>
-      smokey-cli patches <hdr.mp4> <wynik.mp4>
+    usage:
+      smokey-cli transcribe <video> <transcript.json> [language|auto]
+      smokey-cli export <video> <transcript.json> <output.mp4> [preset] [preset of the first caption]
+      smokey-cli verify <video> <transcript.json> <output.mp4> [preset] [preset of the first caption]
+      smokey-cli sample <landscape|portrait|hdr|silent> <output.mp4> [speech.aiff]
+      smokey-cli style <preset> <landscape|portrait> <output.png>
+      smokey-cli patches <hdr.mp4> <output.mp4>
     """
 
 func file(_ index: Int) -> URL { URL(filePath: args[index]) }
@@ -37,10 +37,10 @@ do {
     case "transcribe" where args.count >= 3:
         let started = Date()
         let transcript = try await Transcriber().transcribe(
-            url: file(1), language: args.count > 3 && args[3] == "auto" ? nil : "pl"
-        ) { print("etap: \($0)") }
+            url: file(1), language: args.count > 3 && args[3] != "auto" ? args[3] : nil
+        ) { print("stage: \($0)") }
         try JSONEncoder().encode(transcript).write(to: file(2))
-        print("język: \(transcript.language), słów: \(transcript.words.count), \(Int(Date().timeIntervalSince(started))) s")
+        print("language: \(transcript.language), words: \(transcript.words.count), \(Int(Date().timeIntervalSince(started))) s")
         print(transcript.words.map(\.text).joined(separator: " "))
     case "export" where args.count >= 4:
         let style = preset(4)
@@ -48,13 +48,13 @@ do {
         let started = Date()
         try await Exporter.export(video: file(1), captions: items, style: style, to: file(3)) { _ in }
         try SRT.write(items, to: file(3).deletingPathExtension().appendingPathExtension("srt"))
-        print("wyeksportowano \(items.count) napisów w \(String(format: "%.1f", Date().timeIntervalSince(started))) s")
+        print("exported \(items.count) captions in \(String(format: "%.1f", Date().timeIntervalSince(started))) s")
     case "verify" where args.count >= 4:
         let style = preset(4)
         let items = try await captions(file(2), video: file(1), style: style)
         let ok = try await FrameCheck.verify(
             source: file(1), output: file(3), captions: items, style: style, prefix: file(3).deletingPathExtension())
-        print(ok ? "WYNIK: OK" : "WYNIK: BŁĄD")
+        print(ok ? "RESULT: OK" : "RESULT: FAILED")
         exit(ok ? 0 : 1)
     case "sample" where args.count >= 3:
         guard let kind = SampleKind(rawValue: args[1]) else { fallthrough }
@@ -68,7 +68,7 @@ do {
         let width = source.width / SampleVideo.hdrPatches.count
         for (index, patch) in SampleVideo.hdrPatches.enumerated() {
             let (x, y) = (index * width + width / 2, source.height / 3)
-            print("\(patch.name): źródło w SDR \(source.rgb(x, y)) → eksport \(result.rgb(x, y))")
+            print("\(patch.name): source in SDR \(source.rgb(x, y)) → export \(result.rgb(x, y))")
         }
     case "style" where args.count >= 4:
         let canvas = args[2] == "portrait" ? CGSize(width: 1080, height: 1920) : CGSize(width: 1920, height: 1080)
@@ -78,6 +78,6 @@ do {
         exit(64)
     }
 } catch {
-    FileHandle.standardError.write(Data("błąd: \(error.localizedDescription)\n".utf8))
+    FileHandle.standardError.write(Data("error: \(error.localizedDescription)\n".utf8))
     exit(1)
 }

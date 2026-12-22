@@ -20,7 +20,7 @@ public struct RGBA: Codable, Hashable, Sendable {
 }
 
 public enum HighlightMode: String, Codable, CaseIterable, Sendable {
-    /// `marker` to zakreślacz za słowem, a `reveal` rozjaśnia słowa w miarę wypowiadania.
+    /// `marker` is a highlighter stroke behind the word; `reveal` brightens words as they are spoken.
     case none, color, box, marker, reveal
 }
 
@@ -28,7 +28,7 @@ public enum BackgroundShape: String, Codable, CaseIterable, Sendable {
     case block, lines
 }
 
-/// Wymiary podane są dla krótszego boku kadru równego 1080 i skalują się z rozdzielczością.
+/// Sizes assume a frame whose shorter side is 1080 and scale with the resolution.
 public struct SubtitleStyle: Codable, Hashable, Sendable {
     public var fontFamily: String
     public var bold: Bool
@@ -39,12 +39,12 @@ public struct SubtitleStyle: Codable, Hashable, Sendable {
     public var outlineWidth: Double
     public var backgroundEnabled: Bool
     public var backgroundColor: RGBA
-    /// Środek bloku napisów: 0 to dół kadru, 1 to góra.
+    /// The center of the caption block: 0 is the bottom of the frame, 1 is the top.
     public var verticalPosition: Double
     public var highlight: HighlightMode
     public var highlightColor: RGBA
     public var backgroundShape: BackgroundShape
-    /// Siła miękkiego cienia, od 0 do 1.
+    /// Strength of the soft shadow, from 0 to 1.
     public var shadow: Double
 
     public init(
@@ -70,7 +70,7 @@ public struct SubtitleStyle: Codable, Hashable, Sendable {
         self.shadow = shadow
     }
 
-    /// Projekty zapisane przed dodaniem tła wierszami i cienia nie mają tych pól.
+    /// Projects saved before line backgrounds and shadows existed lack these fields.
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         self.init(
@@ -98,7 +98,7 @@ public struct StylePreset: Identifiable, Sendable {
 
     public static let all: [StylePreset] = [
         StylePreset(
-            name: "Latarnia",
+            name: "Lantern",
             style: SubtitleStyle(
                 fontFamily: "Avenir Next", bold: true, fontSize: 68, textColor: RGBA(hex: 0xFFFFFF),
                 outlineColor: RGBA(hex: 0x10131A), outlineWidth: 6, highlight: .color,
@@ -110,14 +110,14 @@ public struct StylePreset: Identifiable, Sendable {
                 outlineColor: RGBA(hex: 0x1B0B3B), outlineWidth: 9, verticalPosition: 0.3, highlight: .box,
                 highlightColor: RGBA(hex: 0xE0337B))),
         StylePreset(
-            name: "Kartka",
+            name: "Paper",
             style: SubtitleStyle(
                 fontFamily: "Rockwell", bold: true, fontSize: 62, textColor: RGBA(hex: 0x1E1B18),
                 outlineColor: RGBA(hex: 0x1E1B18), outlineWidth: 0, backgroundEnabled: true,
                 backgroundColor: RGBA(hex: 0xFBF8F1), verticalPosition: 0.16, highlight: .marker,
                 highlightColor: RGBA(hex: 0xFFD83D), backgroundShape: .lines, shadow: 0.35)),
         StylePreset(
-            name: "Kino",
+            name: "Cinema",
             style: SubtitleStyle(
                 fontFamily: "Gill Sans", bold: false, fontSize: 66, textColor: RGBA(hex: 0xFFF3CF),
                 outlineColor: RGBA(hex: 0x14100A), outlineWidth: 2.5, verticalPosition: 0.11, highlight: .reveal,

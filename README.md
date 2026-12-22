@@ -1,62 +1,70 @@
 # smokey
 
-Natywna aplikacja na macOS, która dodaje napisy do filmów. Mowę rozpoznaje model Whisper uruchamiany na Twoim Macu. Nie ma kont, płatnych API ani telemetrii. Sieć jest potrzebna tylko do pobrania zależności przy budowaniu i modelu przy pierwszej transkrypcji.
+A native macOS app that adds captions to videos. Speech is recognized by a Whisper model running on your Mac. There are no accounts, paid APIs or telemetry. The network is used only to fetch dependencies when building and the model before the first transcription.
 
-Nazwa pochodzi od dymka: dym to *smoke*, więc dymek to *smokey*.
+The name is a Polish pun: a speech bubble is *dymek*, a small puff of smoke, so a caption is a *smokey*.
 
-## Wymagania
+## Requirements
 
-- Mac z Apple Silicon i macOS 14 lub nowszym
-- Xcode z zaakceptowaną licencją (budowane na Xcode 27.3)
-- około 2 GB wolnego miejsca na model
+- a Mac with Apple Silicon and macOS 14 or later
+- Xcode with its license accepted (built with Xcode 27.3)
+- about 2 GB of free space for the model
 
-## Uruchomienie
+## Getting started
 
 ```bash
 ./build.sh
 open dist/smokey.app
 ```
 
-`build.sh` używa `xcodebuild` i podpisu lokalnego (ad hoc), więc konto Apple Developer nie jest potrzebne. Jeśli Xcode nie jest gotowy, skrypt buduje aplikację przez Command Line Tools.
+`build.sh` uses `xcodebuild` and a local (ad hoc) signature, so you don't need an Apple Developer account. If Xcode is not ready, the script builds with the Command Line Tools.
 
-Pierwsza transkrypcja pobiera model (1,6 GB) do `~/Library/Application Support/smokey/Models`. Potem macOS przygotowuje go pod układ w Twoim Macu, co może potrwać kilka minut. Kolejne transkrypcje działają bez internetu.
+The first transcription downloads the model (1.6 GB) to `~/Library/Application Support/smokey/Models`. macOS then prepares it for the chip in your Mac, which can take a few minutes. Later transcriptions work offline.
 
-## Jak używać
+## How to use it
 
-1. Upuść w oknie plik MP4 lub MOV.
-2. Wybierz język i kliknij **Transkrybuj**.
-3. Wszystko poprawiasz na osi czasu pod filmem:
-   - **tekst:** kliknij dwukrotnie napis albo pojedyncze słowo i pisz. Tab przechodzi do następnego napisu, Return kończy, Esc cofa zmiany,
-   - **długość:** przeciągnij krawędź napisu; sąsiedni napis ustępuje miejsca,
-   - **położenie:** przeciągnij środek napisu,
-   - **moment podświetlenia:** przeciągnij granicę między słowami,
-   - **cięcie:** ustaw głowicę i naciśnij B; napis dzieli się na najbliższej granicy słów,
-   - **nowy napis:** kliknij dwukrotnie puste miejsce na torze napisów,
-   - **usuwanie:** zaznacz napis lub słowo i naciśnij Backspace.
-4. Gładzikiem przewijasz i powiększasz oś (także ⌘ i kółko myszy). Przycisk **Podział…** ustala, ile słów i linii ma mieć jeden napis.
-5. Wybierz jeden z czterech stylów (Latarnia, Neon, Kartka, Kino) albo ustaw własny. Przełącznik nad stylami decyduje, czy zmieniasz **Cały film**, czy tylko **Ten napis**. Napis z własnym stylem ma na osi znak palety.
-6. Aby wyróżnić jedno słowo, kliknij je na osi czasu i w sekcji **Wybrane słowo** ustaw rodzaj i kolor podświetlenia. Może działać tylko w chwili wypowiadania słowa albo przez cały napis.
-7. W menu **Eksportuj** wybierz MP4 z wypalonymi napisami lub SRT.
+1. Drop an MP4 or MOV file on the window.
+2. Choose the spoken language and click **Transcribe**.
+3. Make all your corrections on the timeline below the video:
+   - **text:** double-click a caption or a single word and type. Tab moves to the next caption, Return finishes, Esc reverts,
+   - **length:** drag the edge of a caption; its neighbor gives up room,
+   - **position:** drag the middle of a caption,
+   - **highlight timing:** drag the boundary between two words,
+   - **cutting:** place the playhead and press B; the caption is cut at the nearest word boundary,
+   - **new caption:** double-click an empty spot on the caption lane,
+   - **deleting:** select a caption or a word and press Backspace.
+4. Scroll and zoom the timeline with the trackpad (or ⌘ and the mouse wheel). **Split…** sets how many words and lines one caption can have.
+5. Pick one of the four styles (Lantern, Neon, Paper, Cinema) or make your own. The switch above the styles decides whether you change the **Whole video** or only **This caption**. A caption with its own style has a palette icon on the timeline.
+6. To make one word stand out, click it on the timeline and set its highlight and color under **Selected word**. The highlight can show only while the word is spoken or for the whole caption.
+7. Choose MP4 with burned-in captions or SRT from the **Export** menu.
 
-| Skrót | Działanie |
+| Shortcut | Action |
 | --- | --- |
-| spacja | odtwórz lub wstrzymaj (poza edycją tekstu) |
-| ←, → | klatka wstecz, klatka dalej |
-| ↑, ↓ | poprzedni, następny napis |
-| Return | popraw tekst zaznaczonego napisu lub słowa |
-| B lub ⌘B | przetnij napis przy głowicy |
-| Backspace | usuń zaznaczone słowo lub napis |
-| ⌘N | dodaj napis przy głowicy |
-| ⌘J | połącz z następnym |
-| ⌘[, ⌘] | zacznij lub zakończ napis w miejscu odtwarzania |
-| Esc | odznacz |
-| ⌘O | otwórz film lub projekt |
-| ⌘S | zapisz projekt (JSON) |
-| ⌘E | eksportuj MP4 |
-| ⇧⌘E | eksportuj SRT |
-| ⌘Z, ⇧⌘Z | cofnij, ponów |
+| Space | play or pause (except while typing) |
+| ←, → | previous, next frame |
+| ↑, ↓ | previous, next caption |
+| Return | edit the selected caption or word |
+| B or ⌘B | cut the caption at the playhead |
+| Backspace | delete the selected word or caption |
+| ⌘N | add a caption at the playhead |
+| ⌘J | merge with the next caption |
+| ⌘[, ⌘] | start or end the caption at the playhead |
+| Esc | deselect |
+| ⌘O | open a video or project |
+| ⌘S | save the project (JSON) |
+| ⌘E | export MP4 |
+| ⇧⌘E | export SRT |
+| ⌘Z, ⇧⌘Z | undo, redo |
 
-## Testy
+## Languages
+
+The interface is available in English, Polish, German, French and Spanish. It follows the language of macOS; to use another one, choose **smokey › Language**.
+
+The texts in the code are English and serve as keys for `Support/<language>.lproj/Localizable.strings`. When building with Xcode, `build.sh` fails if a translation is missing, unused or has different placeholders. To add a language, add its folder in `Support`, its code in `Support/Info.plist` and a case in `AppLanguage`.
+
+The spoken language is a separate setting: you can choose one of 14 languages or have it detected.
+
+## Tests
 
 ```bash
 ./test.sh
@@ -66,24 +74,25 @@ Pierwsza transkrypcja pobiera model (1,6 GB) do `~/Library/Application Support/s
 ./scripts/e2e.sh
 ```
 
-`test.sh` uruchamia testy jednostkowe i testy edytora, które wysyłają mysz i klawisze do niewidocznego okna. `e2e.sh` generuje filmy z polską mową (głos „Zosia” z `say`), przepuszcza je przez transkrypcję i eksport, a potem sprawdza na klatkach, czy napisy są widoczne, dobrze położone i zgodne z podglądem. Obejmuje wideo poziome, pionowe z obrotem w metadanych, HDR oraz film bez dźwięku.
+`test.sh` runs the unit tests and the editor tests, which send mouse and key events to an invisible window. `e2e.sh` generates videos with Polish speech (it needs a Polish `say` voice), runs them through transcription and export, and then checks on the frames that the captions are visible, well placed and match the preview. It covers landscape, portrait with rotation metadata, HDR and a video without sound.
 
-## Budowa
+## Structure
 
-- `Sources/SmokeyCore`: transkrypcja, podział na napisy, przeliczanie czasów, layout, eksport, SRT i projekty
-- `Sources/smokey`: interfejs SwiftUI
-- `Sources/smokey-cli`: narzędzie do testów end-to-end
+- `Sources/SmokeyCore`: transcription, splitting into captions, retiming, layout, export, SRT and projects
+- `Sources/smokey`: the SwiftUI interface
+- `Sources/smokey-cli`: a tool for the end-to-end tests
+- `Support`: `Info.plist` and translations
 
-`CaptionLayout` i `CaptionLayers` są wspólne dla podglądu i eksportu. Eksport nakłada warstwy Core Animation na każdą klatkę samodzielnie, bo `AVVideoCompositionCoreAnimationTool` zwraca białe klatki dla źródeł HDR.
+`CaptionLayout` and `CaptionLayers` are shared by the preview and the export. The export draws the Core Animation layers on every frame itself, because `AVVideoCompositionCoreAnimationTool` returns white frames for HDR sources.
 
-## Znane ograniczenia
+## Known limitations
 
-- Filmy HDR są eksportowane w SDR (BT.709). Napisów w HDR nie ma.
-- Wideo jest kodowane ponownie: HEVC, gdy źródło jest w HEVC lub ma bok dłuższy niż 4096 px, a w pozostałych przypadkach H.264. Dźwięk AAC jest kopiowany bez zmian, inne formaty są konwertowane do AAC.
-- Eksportowana jest tylko pierwsza ścieżka wideo i pierwsza ścieżka audio. Rozdziały i pozostałe metadane nie są przenoszone.
-- Wymiary nieparzyste są zmniejszane o 1 piksel, bo wymaga tego kodek.
-- Whisper czasem myli rzadkie słowa i może dopisać tekst w długiej ciszy lub muzyce.
-- Wczytywania modelu nie da się przerwać. Po anulowaniu kończy się w tle.
-- Czasy słów po zmianie tekstu są szacowane na podstawie długości słów.
-- Zmiana rozmiaru fontu nie dzieli napisów od nowa. Służy do tego **Podział…** nad osią czasu.
-- Aplikacja ma podpis lokalny. Na innym Macu Gatekeeper zablokuje pierwsze uruchomienie.
+- HDR videos are exported in SDR (BT.709). There are no HDR captions.
+- Video is encoded again: as HEVC when the source is HEVC or has a side longer than 4096 px, otherwise as H.264. AAC audio is copied unchanged, other formats are converted to AAC.
+- Only the first video track and the first audio track are exported. Chapters and other metadata are not carried over.
+- Odd dimensions are reduced by 1 pixel, as the codec requires.
+- Whisper sometimes gets rare words wrong and can add text during long silence or music.
+- Loading the model cannot be interrupted. After a cancel it finishes in the background.
+- Word times after a text change are estimated from the length of the words.
+- Changing the font size does not split the captions again. Use **Split…** above the timeline for that.
+- The app has a local signature. On another Mac, Gatekeeper will block the first launch.

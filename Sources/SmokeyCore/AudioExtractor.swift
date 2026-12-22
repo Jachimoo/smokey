@@ -3,7 +3,7 @@ import AVFoundation
 public enum AudioExtractor {
     static let sampleRate = 16_000.0
 
-    /// Dekoduje dźwięk do mono 16 kHz z zachowaniem przesunięcia ścieżki względem początku filmu.
+    /// Decodes audio to 16 kHz mono, keeping the track's offset from the start of the video.
     public static func samples(from url: URL) async throws -> [Float] {
         var samples: [Float] = []
         try await read(url) { position, chunk in
@@ -16,7 +16,7 @@ public enum AudioExtractor {
         return samples
     }
 
-    /// Głośność w równych odcinkach czasu, znormalizowana do 0–1, do rysowania przebiegu dźwięku.
+    /// Loudness in equal time slots, normalized to 0–1, for drawing the waveform.
     public static func peaks(from url: URL, perSecond: Int) async throws -> [Float] {
         let window = Int(sampleRate) / perSecond
         var peaks: [Float] = []

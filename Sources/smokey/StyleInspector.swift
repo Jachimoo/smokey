@@ -10,50 +10,50 @@ struct StyleInspector: View {
         @Bindable var model = model
         Form {
             Section {
-                Picker("Zmieniaj styl", selection: $model.styleScope) {
-                    Text("Cały film").tag(StyleScope.film)
-                    Text("Ten napis").tag(StyleScope.caption)
+                Picker("Apply style to", selection: $model.styleScope) {
+                    Text("Whole video").tag(StyleScope.film)
+                    Text("This caption").tag(StyleScope.caption)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .disabled(model.selectedCaption == nil)
                 scopeNote
             }
-            Section("Styl") {
+            Section("Style") {
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
                     ForEach(StylePreset.all) { PresetButton(preset: $0) }
                 }
             }
-            Section("Podświetlenie") {
-                Picker("Aktualne słowo", selection: binding(\.highlight)) {
+            Section("Highlight") {
+                Picker("Current word", selection: binding(\.highlight)) {
                     ForEach(HighlightMode.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
                 if model.editedStyle.highlight != .none {
-                    ColorPicker("Kolor", selection: color(\.highlightColor))
+                    ColorPicker("Color", selection: color(\.highlightColor))
                 }
             }
             WordSection()
-            Section("Tekst") {
+            Section("Text") {
                 Picker("Font", selection: binding(\.fontFamily)) {
                     ForEach(Self.families, id: \.self) { Text($0).tag($0) }
                 }
-                slider("Rozmiar", \.fontSize, 24...160)
-                slider("Wysokość w kadrze", \.verticalPosition, 0...1)
-                Toggle("Pogrubienie", isOn: binding(\.bold))
-                Toggle("Wielkie litery", isOn: binding(\.uppercase))
-                ColorPicker("Kolor", selection: color(\.textColor))
+                slider("Size", \.fontSize, 24...160)
+                slider("Height in frame", \.verticalPosition, 0...1)
+                Toggle("Bold", isOn: binding(\.bold))
+                Toggle("All caps", isOn: binding(\.uppercase))
+                ColorPicker("Color", selection: color(\.textColor))
             }
-            Section("Obrys, cień i tło") {
-                slider("Grubość obrysu", \.outlineWidth, 0...16)
-                ColorPicker("Kolor obrysu", selection: color(\.outlineColor))
-                slider("Cień", \.shadow, 0...1)
-                Toggle("Tło", isOn: binding(\.backgroundEnabled))
+            Section("Outline, shadow and background") {
+                slider("Outline width", \.outlineWidth, 0...16)
+                ColorPicker("Outline color", selection: color(\.outlineColor))
+                slider("Shadow", \.shadow, 0...1)
+                Toggle("Background", isOn: binding(\.backgroundEnabled))
                 if model.editedStyle.backgroundEnabled {
-                    Picker("Kształt tła", selection: binding(\.backgroundShape)) {
-                        Text("Jeden blok").tag(BackgroundShape.block)
-                        Text("Osobne wiersze").tag(BackgroundShape.lines)
+                    Picker("Background shape", selection: binding(\.backgroundShape)) {
+                        Text("One block").tag(BackgroundShape.block)
+                        Text("Separate lines").tag(BackgroundShape.lines)
                     }
-                    ColorPicker("Kolor tła", selection: color(\.backgroundColor))
+                    ColorPicker("Background color", selection: color(\.backgroundColor))
                 }
             }
         }
@@ -64,23 +64,23 @@ struct StyleInspector: View {
         if let caption = model.selectedCaption {
             if caption.style != nil {
                 HStack {
-                    Text(model.styleScope == .film ? "Zaznaczony napis ma własny styl i się nie zmieni." : "Własny styl napisu")
+                    Text(model.styleScope == .film ? "The selected caption has its own style and won’t change." : "Caption’s own style")
                     Spacer()
-                    Button("Usuń własny") { model.resetCaptionStyle() }
-                        .help("Napis wróci do stylu filmu")
+                    Button("Remove") { model.resetCaptionStyle() }
+                        .help("Return this caption to the video’s style")
                 }
                 .font(.callout)
                 .foregroundStyle(.secondary)
             } else if model.styleScope == .caption {
-                Text("Zmiany obejmą tylko „\(caption.text)”.").font(.callout).foregroundStyle(.secondary).lineLimit(2)
+                Text("Changes apply only to “\(caption.text)”.").font(.callout).foregroundStyle(.secondary).lineLimit(2)
             }
         } else {
-            Text("Zaznacz napis na osi czasu, aby zmienić tylko jego styl.").font(.callout).foregroundStyle(.secondary)
+            Text("Select a caption on the timeline to change only its style.").font(.callout).foregroundStyle(.secondary)
         }
     }
 
     private func slider(
-        _ title: String, _ keyPath: WritableKeyPath<SubtitleStyle, Double>, _ range: ClosedRange<Double>
+        _ title: LocalizedStringKey, _ keyPath: WritableKeyPath<SubtitleStyle, Double>, _ range: ClosedRange<Double>
     ) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title)
@@ -122,37 +122,37 @@ struct PresetButton: View {
                         RoundedRectangle(cornerRadius: 7)
                             .strokeBorder(isActive ? Color.accentColor : .clear, lineWidth: 2)
                     }
-                Text(preset.name).font(.caption)
+                Text(preset.title).font(.caption)
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Styl \(preset.name)")
+        .accessibilityLabel("\(preset.title) style")
         .accessibilityAddTraits(isActive ? .isSelected : [])
     }
 }
 
-/// Podświetlenie jednego słowa wybranego na osi czasu.
+/// The highlight of the one word selected on the timeline.
 struct WordSection: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        Section("Wybrane słowo") {
+        Section("Selected word") {
             if let word = model.highlightedWord {
                 Text(word.text).font(.headline)
-                Picker("Podświetlenie", selection: mode) {
-                    Text("Jak w stylu").tag(HighlightMode?.none)
+                Picker("Highlight", selection: mode) {
+                    Text("Same as style").tag(HighlightMode?.none)
                     Divider()
                     ForEach(HighlightMode.allCases.filter { $0 != .reveal }, id: \.self) {
                         Text($0.title).tag(HighlightMode?.some($0))
                     }
                 }
                 if word.highlight?.mode != HighlightMode.none {
-                    ColorPicker("Kolor", selection: color)
-                    Toggle("Przez cały napis", isOn: permanent)
+                    ColorPicker("Color", selection: color)
+                    Toggle("For the whole caption", isOn: permanent)
                 }
             } else {
-                Text("Kliknij słowo na osi czasu, aby zmienić tylko jego podświetlenie.")
+                Text("Click a word on the timeline to change only its highlight.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
@@ -197,11 +197,23 @@ struct WordSection: View {
 extension HighlightMode {
     var title: String {
         switch self {
-        case .none: "Brak"
-        case .color: "Kolor"
-        case .box: "Ramka"
-        case .marker: "Zakreślacz"
-        case .reveal: "Stopniowo"
+        case .none: String(localized: "None")
+        case .color: String(localized: "Color")
+        case .box: String(localized: "Box")
+        case .marker: String(localized: "Marker")
+        case .reveal: String(localized: "Gradual")
+        }
+    }
+}
+
+extension StylePreset {
+    var title: String {
+        switch name {
+        case "Lantern": String(localized: "Lantern")
+        case "Neon": String(localized: "Neon")
+        case "Paper": String(localized: "Paper")
+        case "Cinema": String(localized: "Cinema")
+        default: name
         }
     }
 }
@@ -213,8 +225,8 @@ extension RGBA {
     }
 }
 
-/// Miniatura rysowana tym samym kodem co podgląd i eksport. Musi być obrazkiem:
-/// NSView osadzony w etykiecie przycisku przechwytuje kliknięcia myszy.
+/// A sample drawn by the same code as the preview and the export. It has to be an image:
+/// an NSView inside a button label swallows mouse clicks.
 @MainActor
 private enum PresetSample {
     private static var cache: [String: NSImage] = [:]
@@ -227,9 +239,8 @@ private enum PresetSample {
         let zoom = 1.75 * 1080 / canvas.height
         style.fontSize *= zoom
         style.outlineWidth *= zoom
-        let caption = Caption(
-            start: 0, end: 1,
-            words: [CaptionWord("Żółta", start: 0, end: 0.5), CaptionWord("łódź", start: 0.5, end: 1)])
+        let words = String(localized: "Yellow boat").split(separator: " ").map(String.init)
+        let caption = Caption(start: 0, end: 1, words: words.map { CaptionWord($0, start: 0, end: 1) })
         while CaptionLayout(words: caption.words, style: style, canvas: canvas).lineCount > 1 { style.fontSize *= 0.92 }
         let context = CGContext(
             data: nil, width: Int(canvas.width), height: Int(canvas.height), bitsPerComponent: 8, bytesPerRow: 0,

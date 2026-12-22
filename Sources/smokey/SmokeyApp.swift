@@ -7,7 +7,7 @@ struct SmokeyApp: App {
     @State private var model = AppModel.shared
 
     var body: some Scene {
-        Window("smokey", id: "main") {
+        Window(Text(verbatim: "smokey"), id: "main") {
             ContentView()
                 .environment(model)
                 .frame(minWidth: 1040, minHeight: 700)
@@ -28,7 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @MainActor static func handleKey(_ event: NSEvent) -> NSEvent? {
         let model = AppModel.shared
         let plain = event.modifierFlags.intersection([.command, .option, .control]).isEmpty
-        // Panele, takie jak próbnik kolorów, przepuszczają skróty; okna zapisu i pola tekstowe nie.
+        // Shortcuts work while a panel such as the color picker is in front, but not in save dialogs or text fields.
         guard plain, model.videoURL != nil, model.editing == nil, NSApp.modalWindow == nil, event.window?.attachedSheet == nil,
             !(event.window?.firstResponder is NSText), !(event.window is NSSavePanel)
         else { return event }
@@ -54,7 +54,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        if AppModel.shared.confirmDiscard() { return .terminateNow }
+        if AppModel.shared.isRestarting || AppModel.shared.confirmDiscard() { return .terminateNow }
         sender.windows.first { $0.identifier?.rawValue == "main" }?.makeKeyAndOrderFront(nil)
         return .terminateCancel
     }
@@ -64,47 +64,48 @@ struct AppCommands: Commands {
     let model: AppModel
 
     var body: some Commands {
+        CommandGroup(after: .appSettings) { LanguageMenu(model: model) }
         CommandGroup(replacing: .newItem) {
-            Button("Otwórz film lub projekt…") { model.chooseFile() }
+            Button("Open Video or Project…") { model.chooseFile() }
                 .keyboardShortcut("o")
                 .disabled(model.isBusy)
         }
         CommandGroup(replacing: .saveItem) {
-            Button("Zapisz projekt") { model.saveProject() }
+            Button("Save Project") { model.saveProject() }
                 .keyboardShortcut("s")
                 .disabled(model.videoURL == nil)
-            Button("Zapisz projekt jako…") { model.saveProject(asNew: true) }
+            Button("Save Project As…") { model.saveProject(asNew: true) }
                 .keyboardShortcut("s", modifiers: [.command, .shift])
                 .disabled(model.videoURL == nil)
         }
         CommandGroup(replacing: .importExport) {
-            Button("Eksportuj film MP4…") { model.exportVideo() }
+            Button("Export MP4 Video…") { model.exportVideo() }
                 .keyboardShortcut("e")
                 .disabled(!model.canExport)
-            Button("Eksportuj napisy SRT…") { model.exportSRT() }
+            Button("Export SRT Captions…") { model.exportSRT() }
                 .keyboardShortcut("e", modifiers: [.command, .shift])
                 .disabled(model.captions.isEmpty)
         }
-        CommandMenu("Napis") {
-            Button("Dodaj przy głowicy") { model.addCaption(at: model.clock.time) }
+        CommandMenu("Caption") {
+            Button("Add at Playhead") { model.addCaption(at: model.clock.time) }
                 .keyboardShortcut("n")
                 .disabled(!model.canAddCaption(at: model.clock.time))
             Divider()
-            Button("Zacznij w miejscu odtwarzania") {
+            Button("Start at Playhead") {
                 if let id = model.selection { model.setTimes(id, start: model.clock.time) }
             }
             .keyboardShortcut("[")
-            Button("Zakończ w miejscu odtwarzania") {
+            Button("End at Playhead") {
                 if let id = model.selection { model.setTimes(id, end: model.clock.time) }
             }
             .keyboardShortcut("]")
             Divider()
-            Button("Tnij przy głowicy") { model.cut() }.keyboardShortcut("b").disabled(!model.canCut)
-            Button("Połącz z następnym") { if let id = model.selection { model.mergeWithNext(id) } }.keyboardShortcut("j")
+            Button("Cut at Playhead") { model.cut() }.keyboardShortcut("b").disabled(!model.canCut)
+            Button("Merge with Next") { if let id = model.selection { model.mergeWithNext(id) } }.keyboardShortcut("j")
         }
         CommandGroup(replacing: .undoRedo) {
-            Button("Cofnij") { model.undo() }.keyboardShortcut("z")
-            Button("Ponów") { model.redo() }.keyboardShortcut("z", modifiers: [.command, .shift])
+            Button("Undo") { model.undo() }.keyboardShortcut("z")
+            Button("Redo") { model.redo() }.keyboardShortcut("z", modifiers: [.command, .shift])
         }
     }
 }

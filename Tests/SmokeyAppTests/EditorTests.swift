@@ -6,7 +6,7 @@ import Testing
 
 @testable import smokey
 
-/// Prawdziwe okno edytora, nigdy niepokazywane na ekranie. Zdarzenia trafiają prosto do widoków.
+/// A real editor window that never appears on screen. Events go straight to the views.
 @Suite(.serialized) @MainActor
 struct EditorTests {
     private let model = AppModel.shared
@@ -34,7 +34,7 @@ struct EditorTests {
             captions: captions
         ).save(to: project)
 
-        // Zapis do pliku poprzedniego testu: bez niego otwarcie pytałoby o niezapisane zmiany.
+        // Saves over the previous test's file, otherwise opening would ask about unsaved changes.
         if model.videoURL != nil { model.saveProject() }
         model.open(project)
         for _ in 0..<200 where model.isBusy || model.videoURL != video { try await Task.sleep(for: .milliseconds(20)) }
@@ -58,7 +58,7 @@ struct EditorTests {
         timeline = try #require(found)
     }
 
-    // Tory osi czasu: napisy ok. y = 116, słowa ok. y = 150. Czas t leży w x = 14 + 200 t.
+    // Timeline lanes: captions near y = 116, words near y = 150. Time t is at x = 14 + 200 t.
     @Test func timelineEditsCaptionsAndWords() async throws {
         try drag(from: (1.5, 116), to: (1.8, 116))
         #expect(abs(model.captions[0].end - 1.8) < 0.03)
@@ -106,7 +106,7 @@ struct EditorTests {
         #expect(model.player.rate == 0)
 
         model.edit(id)
-        #expect(AppDelegate.handleKey(try space()) != nil, "pole jeszcze nie ma fokusu")
+        #expect(AppDelegate.handleKey(try space()) != nil, "the field has no focus yet")
         try await waitForField()
         #expect(AppDelegate.handleKey(try space()) != nil)
         #expect(model.player.rate == 0)
@@ -220,7 +220,7 @@ struct EditorTests {
         #expect(model.selection == model.captions[1].id)
     }
 
-    // MARK: Pomocnicze
+    // MARK: Helpers
 
     private var editor: InlineEditor { Self.find(InlineEditor.self, in: timeline)! }
 

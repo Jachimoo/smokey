@@ -7,7 +7,7 @@ enum SampleKind: String {
     case landscape, portrait, hdr, silent
 }
 
-/// Syntetyczne filmy testowe. `portrait` zapisuje leżące klatki z obrotem 90° jak iPhone.
+/// Synthetic test videos. `portrait` stores landscape frames with a 90° rotation, like an iPhone.
 enum SampleVideo {
     static func write(kind: SampleKind, audio: URL?, to url: URL, seconds: Double) async throws {
         try? FileManager.default.removeItem(at: url)
@@ -93,14 +93,14 @@ enum SampleVideo {
     }
 
     static let hdrPatches: [(name: String, rgb: [Float])] = [
-        ("szary 18%", [0.38, 0.38, 0.38]), ("biel 75%", [0.75, 0.75, 0.75]), ("szczyt", [1, 1, 1]),
-        ("czerwony", [0.70, 0.25, 0.20]), ("zielony", [0.35, 0.65, 0.25]), ("niebieski", [0.20, 0.30, 0.70]),
+        ("gray 18%", [0.38, 0.38, 0.38]), ("white 75%", [0.75, 0.75, 0.75]), ("peak", [1, 1, 1]),
+        ("red", [0.70, 0.25, 0.20]), ("green", [0.35, 0.65, 0.25]), ("blue", [0.20, 0.30, 0.70]),
     ]
 
     private static func makeFrame(kind: SampleKind, size: CGSize, pool: CVPixelBufferPool) throws -> CVPixelBuffer {
         var buffer: CVPixelBuffer?
         CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
-        guard let buffer else { throw SmokeyError.exportFailed("brak bufora") }
+        guard let buffer else { throw SmokeyError.exportFailed("no buffer") }
         CVPixelBufferLockBaseAddress(buffer, [])
         defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
         let base = CVPixelBufferGetBaseAddress(buffer)!
@@ -133,7 +133,7 @@ enum SampleVideo {
         context.fill(CGRect(x: 40, y: canvas.height - 160, width: 120, height: 120))
         let label = CTLineCreateWithAttributedString(
             NSAttributedString(
-                string: "GÓRA ↑",
+                string: "TOP ↑",
                 attributes: [
                     kCTFontAttributeName as NSAttributedString.Key: CTFontCreateWithName("Helvetica-Bold" as CFString, 90, nil),
                     kCTForegroundColorAttributeName as NSAttributedString.Key: CGColor(gray: 1, alpha: 1),
@@ -143,7 +143,7 @@ enum SampleVideo {
         return buffer
     }
 
-    /// Sygnał HLG zapisany wprost jako 10-bitowe YCbCr BT.2020, bez konwersji po drodze.
+    /// An HLG signal written directly as 10-bit BT.2020 YCbCr, with no conversion on the way.
     private static func fillHLGPatches(_ buffer: CVPixelBuffer) {
         let codes = hdrPatches.map { patch -> (y: UInt16, cb: UInt16, cr: UInt16) in
             let (r, g, b) = (patch.rgb[0], patch.rgb[1], patch.rgb[2])

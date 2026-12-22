@@ -1,7 +1,7 @@
 import AppKit
 import CoreText
 
-/// Jedyne źródło prawdy o położeniu napisów. Współrzędne w pikselach kadru, początek w lewym dolnym rogu.
+/// The single source of truth for caption placement. Coordinates are frame pixels with a bottom-left origin.
 public struct CaptionLayout {
     public struct Word {
         public let index: Int
@@ -13,7 +13,7 @@ public struct CaptionLayout {
     public let words: [Word]
     public let lineCount: Int
     public let bounds: CGRect
-    /// Prostokąty wierszy z marginesem, dla tła dopasowanego do długości każdego wiersza.
+    /// Padded line rectangles, for a background that follows the length of each line.
     public let lineBounds: [CGRect]
     public let scale: CGFloat
 
@@ -34,8 +34,8 @@ public struct CaptionLayout {
         }
 
         let font = Self.font(for: style, size: size)
-        // Metryki niektórych fontów (np. Rockwell) nie mieszczą kresek nad wielkimi literami.
-        let accents = CTLineGetBoundsWithOptions(Self.line("ŹŻŚĆąęy", font: font), .useGlyphPathBounds)
+        // The metrics of some fonts, such as Rockwell, leave no room for accents above capitals.
+        let accents = CTLineGetBoundsWithOptions(Self.line("ŹŻŚĆÄÊÑąęçy", font: font), .useGlyphPathBounds)
         let ascent = max(CTFontGetAscent(font), accents.maxY + size * 0.04)
         let descent = max(CTFontGetDescent(font), -accents.minY + size * 0.04)
         let lineHeight = (ascent + descent) * 1.12
@@ -91,7 +91,7 @@ public struct CaptionLayout {
     ) -> [(line: CTLine, width: CGFloat)] {
         let font = font(for: style, size: size)
         return words.map { word in
-            let text = style.uppercase ? word.text.uppercased(with: Locale(identifier: "pl")) : word.text
+            let text = style.uppercase ? word.text.uppercased() : word.text
             let line = line(text, font: font)
             return (line, CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil)))
         }
@@ -105,7 +105,7 @@ public struct CaptionLayout {
         CGFloat(CTLineGetTypographicBounds(line(text, font: font), nil, nil, nil))
     }
 
-    /// Najmniejsza liczba wierszy, a przy niej możliwie równe szerokości.
+    /// The fewest lines, with widths as even as possible.
     static func breakLines(_ widths: [CGFloat], space: CGFloat, maxWidth: CGFloat) -> [Range<Int>] {
         guard !widths.isEmpty else { return [] }
         let count = widths.count

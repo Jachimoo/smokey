@@ -41,7 +41,7 @@ public enum Exporter {
         if let audioTrack {
             let pipe = audioPipe(track: audioTrack, format: audioFormat, writer: writer)
             guard reader.canAdd(pipe.output), writer.canAdd(pipe.input) else {
-                throw SmokeyError.exportFailed("nieobsługiwany format dźwięku")
+                throw SmokeyError.exportFailed(String(localized: "unsupported audio format"))
             }
             reader.add(pipe.output)
             writer.add(pipe.input)
@@ -94,7 +94,7 @@ public enum Exporter {
     }
 
     private static func failure(_ error: Error?) -> SmokeyError {
-        .exportFailed(error?.localizedDescription ?? "nieznany błąd")
+        .exportFailed(error?.localizedDescription ?? String(localized: "unknown error"))
     }
 
     private static func videoSettings(_ info: VideoInfo) -> [String: Any] {
@@ -202,7 +202,7 @@ private final class Pipe: @unchecked Sendable {
                     }
                 }
             }
-            // Gdy zapis się nie powiedzie, isReadyForMoreMediaData może już nigdy nie wrócić na true.
+            // After a failed write, isReadyForMoreMediaData may never become true again.
             watch(job: job, continuation: continuation)
         }
     }

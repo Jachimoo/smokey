@@ -15,7 +15,7 @@ public struct SegmentationOptions: Codable, Hashable, Sendable {
 public enum Segmenter {
     static let tailHold = 0.3
 
-    /// `lineCount` mierzy tekst tym samym layoutem, którego używa podgląd i eksport.
+    /// `lineCount` measures text with the same layout the preview and the export use.
     public static func segment(
         _ words: [CaptionWord], options: SegmentationOptions = .init(),
         lineCount: ([CaptionWord]) -> Int = { _ in 1 }
@@ -52,12 +52,12 @@ public enum Segmenter {
         guard let last = core.last else { return false }
         if "?!…".contains(last) { return true }
         guard last == "." else { return false }
-        // „5 maja”, „np. tak”: po skrócie i liczebniku porządkowym następuje mała litera.
+        // Polish "5. maja", "np. rano": a lowercase letter follows an abbreviation or an ordinal number.
         return next.first { $0.isLetter || $0.isNumber }?.isLowercase != true
     }
 
-    /// Programowanie dynamiczne: jak najmniej napisów, równe długości, cięcia po przecinkach,
-    /// bez pozostawiania jednoliterowych spójników i przyimków na końcu.
+    /// Dynamic programming: as few captions as possible, even lengths, cuts after commas,
+    /// and no one-letter conjunctions or prepositions left at the end.
     static func chunks(
         _ words: [CaptionWord], options: SegmentationOptions, lineCount: ([CaptionWord]) -> Int
     ) -> [[CaptionWord]] {

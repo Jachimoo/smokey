@@ -11,13 +11,13 @@ public struct VideoInfo: Sendable {
     public let isHEVC: Bool
     public let hasAudio: Bool
 
-    /// Rozmiar po obrocie z preferredTransform, wyrównany do parzystych pikseli wymaganych przez kodek.
+    /// The size after preferredTransform, rounded to the even pixels the codec requires.
     public var displaySize: CGSize {
         let rect = CGRect(origin: .zero, size: naturalSize).applying(preferredTransform)
         return CGSize(width: Self.even(rect.width), height: Self.even(rect.height))
     }
 
-    /// Transformacja, po której obrócony kadr zaczyna się w punkcie (0, 0).
+    /// A transform that puts the rotated frame at (0, 0).
     public var renderTransform: CGAffineTransform {
         let rect = CGRect(origin: .zero, size: naturalSize).applying(preferredTransform)
         return preferredTransform.concatenating(CGAffineTransform(translationX: -rect.minX, y: -rect.minY))
@@ -55,7 +55,7 @@ public struct VideoInfo: Sendable {
             hasAudio: hasAudio)
     }
 
-    /// Wspólna kompozycja dla podglądu i eksportu: obrót kadru i konwersja kolorów do SDR BT.709.
+    /// The composition shared by preview and export: rotates the frame and converts colors to SDR BT.709.
     public func composition(track: AVAssetTrack) -> AVMutableVideoComposition {
         let layer = AVMutableVideoCompositionLayerInstruction(assetTrack: track)
         layer.setTransform(renderTransform, at: .zero)

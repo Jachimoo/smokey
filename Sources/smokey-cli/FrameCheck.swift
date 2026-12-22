@@ -30,7 +30,7 @@ struct Bitmap {
     func rgb(_ x: Int, _ y: Int) -> [Int] { (0..<3).map { Int(pixels[(y * width + x) * 4 + $0]) } }
 }
 
-/// Luminancja zamiast kanałów RGB: ponowne próbkowanie chrominancji 4:2:0 zmienia kolor na ostrych krawędziach.
+/// Luminance rather than RGB: resampling 4:2:0 chroma changes the color at sharp edges.
 func luma(_ rgb: [Int]) -> Int { (rgb[0] * 54 + rgb[1] * 183 + rgb[2] * 19) / 256 }
 
 enum FrameCheck {
@@ -62,7 +62,7 @@ enum FrameCheck {
         return context.makeImage()!
     }
 
-    /// Porównuje klatkę eksportu z klatką źródła, na którą nałożono warstwę z podglądu.
+    /// Compares an exported frame with the source frame plus the preview layer.
     static func verify(
         source: URL, output: URL, captions: [Caption], style: SubtitleStyle, prefix: URL
     ) async throws -> Bool {
@@ -71,13 +71,13 @@ enum FrameCheck {
         let size = info.displaySize
         var ok = true
         func check(_ condition: Bool, _ message: String) {
-            print(condition ? "  OK   \(message)" : "  BŁĄD \(message)")
+            print(condition ? "  OK   \(message)" : "  FAIL \(message)")
             ok = ok && condition
         }
-        check(result.displaySize == size, "rozdzielczość \(result.displaySize)")
+        check(result.displaySize == size, "resolution \(result.displaySize)")
         check(abs(result.frameRate - info.frameRate) < 0.02, "fps \(info.frameRate) → \(result.frameRate)")
-        check(abs(result.duration.seconds - info.duration.seconds) < 0.1, "czas \(info.duration.seconds) → \(result.duration.seconds)")
-        check(result.hasAudio == info.hasAudio, "audio zachowane")
+        check(abs(result.duration.seconds - info.duration.seconds) < 0.1, "duration \(info.duration.seconds) → \(result.duration.seconds)")
+        check(result.hasAudio == info.hasAudio, "audio kept")
 
         let sampled = captions.count <= 4 ? captions : [0, captions.count / 3, 2 * captions.count / 3, captions.count - 1].map { captions[$0] }
         for (number, caption) in sampled.enumerated() {
@@ -111,14 +111,14 @@ enum FrameCheck {
                     }
                 }
             }
-            print("  napis „\(caption.text)” t=\(String(format: "%.2f", time))")
-            check(maxX > 0, "napis widoczny")
+            print("  caption “\(caption.text)” t=\(String(format: "%.2f", time))")
+            check(maxX > 0, "caption visible")
             guard maxX > 0 else { continue }
             let box = CGRect(x: minX, y: before.height - 1 - maxY, width: maxX - minX, height: maxY - minY)
-            check(bounds.insetBy(dx: -12, dy: -12).contains(box), "położenie \(box.integral) w \(bounds.integral)")
-            check(abs(box.midX - size.width / 2) < size.width * 0.03, "wyśrodkowany")
+            check(bounds.insetBy(dx: -12, dy: -12).contains(box), "position \(box.integral) in \(bounds.integral)")
+            check(abs(box.midX - size.width / 2) < size.width * 0.03, "centered")
             let mean = Double(error) / Double(max(1, inside * 3))
-            check(mean < 12, "zgodność z podglądem: średnia różnica \(String(format: "%.1f", mean))/255")
+            check(mean < 12, "matches the preview: mean difference \(String(format: "%.1f", mean))/255")
         }
 
         if let gap = zip(captions, captions.dropFirst()).first(where: { $1.start - $0.end > 0.3 }) {
@@ -127,7 +127,7 @@ enum FrameCheck {
             let changed = (0..<a.width * a.height).filter {
                 abs(luma(a.rgb($0 % a.width, $0 / a.width)) - luma(b.rgb($0 % a.width, $0 / a.width))) > 40
             }.count
-            check(changed < 100, "brak napisu w przerwie t=\(String(format: "%.2f", time)) (\(changed) px)")
+            check(changed < 100, "no caption in the pause t=\(String(format: "%.2f", time)) (\(changed) px)")
         }
         return ok
     }

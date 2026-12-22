@@ -2,8 +2,8 @@ import AVFoundation
 import CoreImage
 import QuartzCore
 
-/// Nakłada na klatki te same warstwy, które pokazuje podgląd.
-/// AVVideoCompositionCoreAnimationTool odpada, bo przy źródłach HDR zwraca całkiem białe klatki.
+/// Draws the same layers on the frames that the preview shows.
+/// AVVideoCompositionCoreAnimationTool is not an option: it returns all-white frames for HDR sources.
 final class CaptionBurner: @unchecked Sendable {
     private struct Key: Equatable {
         var caption: Caption.ID
@@ -14,7 +14,7 @@ final class CaptionBurner: @unchecked Sendable {
     private let style: SubtitleStyle
     private let canvas: CGSize
     private let adaptor: AVAssetWriterInputPixelBufferAdaptor
-    // Bez zarządzania kolorem: klatka i napis są już w BT.709, a mieszanie wygląda jak w Core Animation.
+    // No color management: the frame and the caption are already BT.709, and blending matches Core Animation.
     private let context = CIContext(options: [
         .workingColorSpace: NSNull(), .outputColorSpace: NSNull(), .cacheIntermediates: false,
     ])
@@ -53,7 +53,7 @@ final class CaptionBurner: @unchecked Sendable {
         let caption = captions[index]
         let key = Key(caption: caption.id, word: caption.activeWordIndex(at: time))
         if let cached, cached.key == key { return cached.image }
-        // Przestrzeń barw z klatki ma tę samą krzywą, z jaką macOS wyświetla wideo; CGColorSpace.itur_709 ma inną.
+        // The frame's color space has the curve macOS uses to display video; CGColorSpace.itur_709 has a different one.
         let space = CVBufferCopyAttachments(frame, .shouldPropagate)
             .flatMap { CVImageBufferCreateColorSpaceFromAttachments($0)?.takeRetainedValue() }
             ?? CGColorSpace(name: CGColorSpace.itur_709)!

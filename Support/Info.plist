@@ -2,8 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>CFBundleDevelopmentRegion</key><string>pl</string>
-	<key>CFBundleLocalizations</key><array><string>pl</string></array>
+	<key>CFBundleDevelopmentRegion</key><string>en</string>
+	<key>CFBundleLocalizations</key><array><string>en</string><string>pl</string><string>de</string><string>fr</string><string>es</string></array>
 	<key>CFBundleExecutable</key><string>smokey</string>
 	<key>CFBundleIdentifier</key><string>local.smokey.app</string>
 	<key>CFBundleName</key><string>smokey</string>
@@ -19,7 +19,7 @@
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
-			<key>CFBundleTypeName</key><string>Film</string>
+			<key>CFBundleTypeName</key><string>Video</string>
 			<key>CFBundleTypeRole</key><string>Viewer</string>
 			<key>LSHandlerRank</key><string>Alternate</string>
 			<key>LSItemContentTypes</key>

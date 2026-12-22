@@ -4,7 +4,7 @@ import SmokeyCore
 import Observation
 import UniformTypeIdentifiers
 
-/// Osobny obiekt, żeby tykanie zegara odświeżało tylko pasek odtwarzania, a nie całe okno.
+/// A separate object, so a clock tick refreshes only the transport bar and not the whole window.
 @MainActor @Observable
 final class PlaybackClock {
     var time = 0.0
@@ -12,11 +12,11 @@ final class PlaybackClock {
 }
 
 struct Activity {
-    var title: String
+    var title: LocalizedStringResource
     var fraction: Double?
 }
 
-/// Trwające pisanie na osi czasu: cały napis albo jedno jego słowo.
+/// Text being typed on the timeline: a whole caption or one of its words.
 struct TextEditing: Equatable {
     var caption: Caption.ID
     var word: Int?
@@ -38,7 +38,7 @@ final class AppModel {
     private(set) var activeCaptionID: Caption.ID?
     private(set) var exportedURL: URL?
     var segmentation = SegmentationOptions()
-    var language: String? = "pl"
+    var language: String? = SpeechLanguage.initial
     var selection: Caption.ID? {
         didSet {
             guard selection != oldValue else { return }
@@ -51,7 +51,7 @@ final class AppModel {
     private(set) var selectedWord: Int?
     private(set) var editing: TextEditing?
     private(set) var peaks: [Float] = []
-    /// Skala osi czasu w punktach na sekundę.
+    /// Timeline scale in points per second.
     var timelineScale = 170.0
     var errorMessage: String?
 
@@ -90,7 +90,7 @@ final class AppModel {
     var selectedIndex: Int? { captions.firstIndex { $0.id == selection } }
     var selectedCaption: Caption? { selectedIndex.map { captions[$0] } }
 
-    // MARK: Odtwarzanie
+    // MARK: Playback
 
     private func tick(_ time: Double) {
         clock.isPlaying = player.rate != 0
@@ -114,7 +114,7 @@ final class AppModel {
         clock.isPlaying = player.rate != 0
     }
 
-    /// Kolejne żądania zastępują się nawzajem, dzięki czemu przeciąganie suwaka jest płynne.
+    /// Newer requests replace older ones, which keeps scrubbing smooth.
     func seek(to time: Double) {
         let target = min(max(0, time), max(0, duration - 0.01))
         clock.time = target
@@ -156,7 +156,7 @@ final class AppModel {
         seek(to: clock.time + Double(frames) / Double(max(1, info?.frameRate ?? 30)))
     }
 
-    // MARK: Pliki
+    // MARK: Files
 
     static let videoTypes: [UTType] = [.mpeg4Movie, .quickTimeMovie]
 
@@ -164,7 +164,7 @@ final class AppModel {
         guard !isBusy else { return }
         let panel = NSOpenPanel()
         panel.allowedContentTypes = Self.videoTypes + [.json]
-        panel.message = "Wybierz film MP4 lub MOV albo zapisany projekt JSON"
+        panel.message = String(localized: "Choose an MP4 or MOV video, or a saved JSON project")
         if panel.runModal() == .OK, let url = panel.url { open(url) }
     }
 
@@ -189,17 +189,17 @@ final class AppModel {
             }
             let panel = NSOpenPanel()
             panel.allowedContentTypes = Self.videoTypes
-            panel.message = "Nie znaleziono filmu „\(URL(filePath: project.videoPath).lastPathComponent)”. Wskaż jego nowe położenie."
+            panel.message = String(localized: "Could not find the video “\(URL(filePath: project.videoPath).lastPathComponent)”. Show where it is now.")
             if panel.runModal() == .OK, let video = panel.url { load(video: video, project: project, projectURL: url) }
         } catch let error as SmokeyError {
             errorMessage = error.localizedDescription
         } catch {
-            errorMessage = "Plik „\(url.lastPathComponent)” nie jest poprawnym projektem."
+            errorMessage = String(localized: "“\(url.lastPathComponent)” is not a valid project.")
         }
     }
 
     private func load(video url: URL, project: Project?, projectURL: URL?) {
-        run("Otwieram film…") { [self] _ in
+        run("Opening video…") { [self] _ in
             let info = try await VideoInfo.load(url)
             let asset = AVURLAsset(url: url)
             guard let track = try await asset.loadTracks(withMediaType: .video).first else {
@@ -254,7 +254,7 @@ final class AppModel {
             projectURL = target
             savedState = Snapshot(captions: captions, style: style)
         } catch {
-            errorMessage = "Nie udało się zapisać projektu: \(error.localizedDescription)"
+            errorMessage = String(localized: "Could not save the project: \(error.localizedDescription)")
         }
     }
 
@@ -262,17 +262,47 @@ final class AppModel {
         endEditing()
         guard videoURL != nil, !captions.isEmpty, savedState != Snapshot(captions: captions, style: style) else { return true }
         let alert = NSAlert()
-        alert.messageText = "Masz niezapisane zmiany w napisach"
-        alert.informativeText = "Jeśli nie zapiszesz projektu, zmiany przepadną."
-        alert.addButton(withTitle: "Zapisz projekt")
-        alert.addButton(withTitle: "Anuluj")
-        alert.addButton(withTitle: "Nie zapisuj")
+        alert.messageText = String(localized: "Your captions have unsaved changes")
+        alert.informativeText = String(localized: "If you don’t save the project, the changes will be lost.")
+        alert.addButton(withTitle: String(localized: "Save Project"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        alert.addButton(withTitle: String(localized: "Don’t Save"))
         switch alert.runModal() {
         case .alertFirstButtonReturn:
             saveProject()
             return savedState == Snapshot(captions: captions, style: style)
         case .alertThirdButtonReturn: return true
         default: return false
+        }
+    }
+
+    private(set) var isRestarting = false
+
+    func offerRestart() {
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Restart smokey to change the language")
+        if videoURL != nil { alert.informativeText = String(localized: "The current video will open again.") }
+        alert.addButton(withTitle: String(localized: "Restart Now"))
+        alert.addButton(withTitle: String(localized: "Later"))
+        guard alert.runModal() == .alertFirstButtonReturn, confirmDiscard() else { return }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.createsNewApplicationInstance = true
+        let finish: @Sendable (NSRunningApplication?, Error?) -> Void = { _, error in
+            Task { @MainActor in
+                if let error {
+                    self.errorMessage = error.localizedDescription
+                } else {
+                    self.isRestarting = true
+                    NSApp.terminate(nil)
+                }
+            }
+        }
+        if let file = projectURL ?? videoURL {
+            NSWorkspace.shared.open(
+                [file], withApplicationAt: Bundle.main.bundleURL, configuration: configuration, completionHandler: finish)
+        } else {
+            NSWorkspace.shared.openApplication(
+                at: Bundle.main.bundleURL, configuration: configuration, completionHandler: finish)
         }
     }
 
@@ -285,10 +315,10 @@ final class AppModel {
         return panel.runModal() == .OK ? panel.url : nil
     }
 
-    // MARK: Zadania w tle
+    // MARK: Background work
 
     private func run(
-        _ title: String, fraction: Double? = nil,
+        _ title: LocalizedStringResource, fraction: Double? = nil,
         _ work: @escaping @MainActor (_ report: @escaping @Sendable (Activity) -> Void) async throws -> Void
     ) {
         let previous = job
@@ -326,7 +356,8 @@ final class AppModel {
         endEditing()
         player.pause()
         let language = language
-        run("Przygotowuję dźwięk…") { [self] report in
+        SpeechLanguage.remember(language)
+        run("Preparing audio…") { [self] report in
             let transcript = try await transcriber.transcribe(url: videoURL, language: language) { stage in
                 report(Self.activity(for: stage))
             }
@@ -340,28 +371,28 @@ final class AppModel {
 
     nonisolated private static func activity(for stage: TranscriptionStage) -> Activity {
         switch stage {
-        case .extractingAudio: Activity(title: "Przygotowuję dźwięk…")
+        case .extractingAudio: Activity(title: "Preparing audio…")
         case .downloadingModel(let value):
-            Activity(title: "Pobieram model mowy (1,6 GB, tylko za pierwszym razem)", fraction: value)
-        case .loadingModel: Activity(title: "Wczytuję model. Za pierwszym razem może to potrwać kilka minut…")
-        case .detectingLanguage: Activity(title: "Rozpoznaję język…")
-        case .transcribing(let value): Activity(title: "Transkrybuję", fraction: value)
+            Activity(title: "Downloading the speech model (1.6 GB, first time only)", fraction: value)
+        case .loadingModel: Activity(title: "Loading the model. The first time can take a few minutes…")
+        case .detectingLanguage: Activity(title: "Detecting language…")
+        case .transcribing(let value): Activity(title: "Transcribing", fraction: value)
         }
     }
 
     func exportVideo() {
         endEditing()
         guard let videoURL, canExport,
-            let target = askForDestination(type: .mpeg4Movie, suffix: " – napisy", folder: videoURL)
+            let target = askForDestination(type: .mpeg4Movie, suffix: " – " + String(localized: "captions"), folder: videoURL)
         else { return }
         player.pause()
         let captions = captions
         let style = style
-        run("Eksportuję film", fraction: 0) { [self] report in
+        run("Exporting video", fraction: 0) { [self] report in
             try await Task.detached(priority: .userInitiated) {
                 try Task.checkCancellation()
                 try await Exporter.export(video: videoURL, captions: captions, style: style, to: target) {
-                    report(Activity(title: "Eksportuję film", fraction: $0))
+                    report(Activity(title: "Exporting video", fraction: $0))
                 }
             }.cancellableValue
             exportedURL = target
@@ -378,7 +409,7 @@ final class AppModel {
             try SRT.write(captions, to: target)
             exportedURL = target
         } catch {
-            errorMessage = "Nie udało się zapisać napisów: \(error.localizedDescription)"
+            errorMessage = String(localized: "Could not save the captions: \(error.localizedDescription)")
         }
     }
 
@@ -388,7 +419,7 @@ final class AppModel {
 
     func dismissExport() { exportedURL = nil }
 
-    // MARK: Edycja
+    // MARK: Editing
 
     private func segment(_ words: [CaptionWord]) -> [Caption] {
         let style = style
@@ -435,7 +466,7 @@ final class AppModel {
         if history.canRedo { history.redo() }
     }
 
-    /// keyWindow jest puste, gdy aplikacja działa w tle, a pole tekstowe nadal może być aktywne.
+    /// keyWindow is nil while the app is in the background, yet a text field can still be active.
     private var window: NSWindow? {
         NSApp.keyWindow ?? NSApp.mainWindow ?? NSApp.windows.first { $0.identifier?.rawValue == "main" }
     }
@@ -456,14 +487,14 @@ final class AppModel {
         editing = TextEditing(caption: id, word: word)
     }
 
-    /// Przechodzi z pisaniem do sąsiedniego napisu.
+    /// Continues typing in the neighboring caption.
     func editNeighbour(_ offset: Int) {
         guard let editing, let index = captions.firstIndex(where: { $0.id == editing.caption }) else { return }
         endEditing()
         if captions.indices.contains(index + offset) { edit(captions[index + offset].id) }
     }
 
-    /// Przelicza zawsze od stanu sprzed edycji, więc przejściowe stany w trakcie pisania nie psują czasów.
+    /// Always starts from the state before the edit, so passing states while typing do not spoil the timing.
     func updateText(_ text: String) {
         guard let editing, let edit = textEdit,
             let index = captions.firstIndex(where: { $0.id == editing.caption })
@@ -489,9 +520,9 @@ final class AppModel {
         mutate { captions.resize(at: index, start: start, end: end, duration: duration) }
     }
 
-    // MARK: Oś czasu
+    // MARK: Timeline
 
-    /// Każdy ruch liczy się od stanu sprzed przeciągnięcia, a całe przeciągnięcie to jeden krok cofania.
+    /// Every move starts from the state before the drag, and the whole drag is one undo step.
     func beginDrag() {
         endEditing()
         drag = (captions, false)
@@ -518,7 +549,7 @@ final class AppModel {
         return caption.words[word]
     }
 
-    /// Własne podświetlenie słowa albo to, od którego zaczyna się jego zmiana.
+    /// The word's own highlight, or the one a change starts from.
     var wordHighlight: WordHighlight {
         if let own = highlightedWord?.highlight { return own }
         let style = selectedCaption?.style ?? style
@@ -541,7 +572,7 @@ final class AppModel {
         selectedWord = nil
     }
 
-    /// Zaznaczony napis, a gdy głowica stoi na innym, to właśnie on.
+    /// The selected caption, or the one under the playhead when that is a different one.
     private var cutIndex: Int? {
         if let index = selectedIndex, captions[index].contains(clock.time) { return index }
         return captions.index(at: clock.time) ?? selectedIndex
@@ -557,7 +588,7 @@ final class AppModel {
         if !captions[index + 1].contains(clock.time) { select(captions[index + 1].id) }
     }
 
-    static let newCaptionText = "Nowy napis"
+    static let newCaptionText = String(localized: "New caption")
 
     func addCaption(at time: Double) {
         endEditing()
@@ -586,7 +617,7 @@ final class AppModel {
         select(captions[index].id)
     }
 
-    /// Usuwa zaznaczone słowo, a gdy żadnego nie zaznaczono, cały napis.
+    /// Deletes the selected word, or the whole caption when no word is selected.
     func deleteSelection() {
         guard let id = selection, let index = selectedIndex else { return }
         guard let word = selectedWord, captions[index].words.count > 1 else { return delete(id) }
@@ -622,9 +653,9 @@ final class AppModel {
         selection = nil
     }
 
-    // MARK: Styl
+    // MARK: Style
 
-    /// Napis, którego dotyczy panel stylu, albo nil, gdy zmiany dotyczą całego filmu.
+    /// The caption the style panel edits, or nil when it edits the whole video.
     private var styledIndex: Int? { styleScope == .caption ? selectedIndex : nil }
 
     var editedStyle: SubtitleStyle { styledIndex.flatMap { captions[$0].style } ?? style }
@@ -652,7 +683,7 @@ final class AppModel {
         styleScope = .film
     }
 
-    /// Ciągły ruch suwaka lub próbnika kolorów to jeden krok cofania.
+    /// One continuous slider or color picker move is one undo step.
     private func registerContinuousUndo() {
         if Date().timeIntervalSince(lastStyleChange) > 0.7 { registerUndo() }
         lastStyleChange = Date()

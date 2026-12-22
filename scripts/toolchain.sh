@@ -1,4 +1,4 @@
-# Wybiera Xcode, jeśli jest gotowy do pracy; w przeciwnym razie Command Line Tools.
+# Picks Xcode when it is ready to use, otherwise the Command Line Tools.
 SWIFT_FLAGS=()
 HAS_XCODE=0
 for dir in "$(xcode-select -p 2>/dev/null)" /Applications/Xcode*.app/Contents/Developer "$HOME"/Applications/Xcode*.app/Contents/Developer; do
@@ -8,10 +8,10 @@ for dir in "$(xcode-select -p 2>/dev/null)" /Applications/Xcode*.app/Contents/De
     HAS_XCODE=1
     break
   fi
-  echo "Licencja Xcode nie jest zaakceptowana. Uruchom: sudo DEVELOPER_DIR=\"$dir\" xcodebuild -license" >&2
+  echo "The Xcode license has not been accepted. Run: sudo DEVELOPER_DIR=\"$dir\" xcodebuild -license" >&2
 done
 if [[ $HAS_XCODE == 0 ]]; then
-  # CLT 27 nie zawiera wtyczki makr SwiftUI wymaganej przez SDK 27, więc używamy SDK 26.
+  # CLT 27 lacks the SwiftUI macro plugin that SDK 27 needs, so SDK 26 is used.
   clt=/Library/Developer/CommandLineTools
   export DEVELOPER_DIR=$clt
   if [[ ! -e $clt/usr/lib/swift/host/plugins/libSwiftUIMacros.dylib && -d $clt/SDKs/MacOSX26.sdk ]]; then

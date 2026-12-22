@@ -14,23 +14,23 @@ public enum SmokeyError: LocalizedError, Equatable {
     public var errorDescription: String? {
         switch self {
         case .noAudioTrack:
-            return "Ten film nie ma ścieżki audio, więc nie ma czego transkrybować."
+            return String(localized: "This video has no audio track, so there is nothing to transcribe.")
         case .noVideoTrack:
-            return "Ten plik nie zawiera ścieżki wideo."
+            return String(localized: "This file has no video track.")
         case .noSpeech:
-            return "Nie wykryto mowy w tym filmie."
+            return String(localized: "No speech was found in this video.")
         case .unreadableFile(let name):
-            return "Nie można odczytać pliku „\(name)”. Obsługiwane są filmy MP4 i MOV."
+            return String(localized: "Could not read “\(name)”. MP4 and MOV videos are supported.")
         case .modelDownload(let reason):
-            return "Nie udało się pobrać modelu mowy. Sprawdź połączenie z internetem i spróbuj ponownie. (\(reason))"
+            return String(localized: "Could not download the speech model. Check your internet connection and try again. (\(reason))")
         case .modelLoad(let reason):
-            return "Nie udało się wczytać modelu mowy. Spróbuj ponownie, a brakujące pliki zostaną pobrane jeszcze raz. (\(reason))"
+            return String(localized: "Could not load the speech model. Try again and any missing files will be downloaded. (\(reason))")
         case .exportFailed(let reason):
-            return "Eksport nie powiódł się: \(reason)"
+            return String(localized: "Export failed: \(reason)")
         case .sameFile:
-            return "Wybierz inną nazwę: eksport nie może nadpisać filmu źródłowego."
+            return String(localized: "Choose another name. The export cannot overwrite the original video.")
         case .unsupportedProject(let version):
-            return "Projekt zapisano w nowszej wersji aplikacji (format \(version))."
+            return String(localized: "This project was saved by a newer version of smokey (format \(version)).")
         }
     }
 }

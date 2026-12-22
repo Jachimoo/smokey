@@ -18,7 +18,7 @@ struct TimelineView: NSViewRepresentable {
     }
 }
 
-/// Rysuje tylko widoczny wycinek, więc długość filmu nie wpływa na płynność.
+/// Draws only the visible part, so the length of the video does not affect smoothness.
 final class TimelineNSView: NSView {
     struct Content: Equatable {
         var video: URL?
@@ -112,17 +112,18 @@ final class TimelineNSView: NSView {
                 owner: self))
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
-        setAccessibilityLabel("Oś czasu")
-        setAccessibilityHelp("Strzałki w górę i w dół wybierają napis, Return otwiera tekst, a początek i koniec ustawisz w menu Napis.")
+        setAccessibilityLabel(String(localized: "Timeline"))
+        setAccessibilityHelp(
+            String(localized: "The up and down arrows choose a caption, Return opens its text, and the Caption menu sets its start and end."))
     }
 
-    required init?(coder: NSCoder) { fatalError("init(coder:) nie jest używany") }
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
-    // MARK: Stan
+    // MARK: State
 
     func update(_ next: Content, time: Double, isPlaying: Bool) {
         if next != content {
@@ -210,7 +211,7 @@ final class TimelineNSView: NSView {
         scroll(by: 0)
     }
 
-    // MARK: Rysowanie
+    // MARK: Drawing
 
     private func rect(_ range: ClosedRange<Double>, _ lane: CGRect) -> CGRect {
         let from = xPosition(range.lowerBound)
@@ -248,7 +249,7 @@ final class TimelineNSView: NSView {
             CGRect(x: x, y: 12, width: 1, height: 8).fill()
             let seconds = Int(time) % 60
             let label = step < 1
-                ? String(format: "%d:%02d,%d", Int(time) / 60, seconds, Int((time * 10).rounded()) % 10)
+                ? String(format: "%d:%02d%@%d", Int(time) / 60, seconds, TimeText.separator, Int((time * 10).rounded()) % 10)
                 : String(format: "%d:%02d", Int(time) / 60, seconds)
             label.draw(at: CGPoint(x: x + 4, y: 3), withAttributes: attributes)
         }
@@ -273,8 +274,8 @@ final class TimelineNSView: NSView {
         path.fill()
     }
 
-    /// Znak własnego stylu napisu.
-    private static let styleIcon = NSImage(systemSymbolName: "paintpalette.fill", accessibilityDescription: "Własny styl")?
+    /// Marks a caption with its own style.
+    private static let styleIcon = NSImage(systemSymbolName: "paintpalette.fill", accessibilityDescription: String(localized: "Own style"))?
         .withSymbolConfiguration(
             .init(pointSize: 11, weight: .medium).applying(.init(paletteColors: [.white])))
 
@@ -293,7 +294,7 @@ final class TimelineNSView: NSView {
                 ).fill()
             }
         }
-        let duration = String(format: "%.1f s", caption.end - caption.start).replacingOccurrences(of: ".", with: ",")
+        let duration = String(format: "%.1f s", locale: .current, caption.end - caption.start)
         let labelWidth: CGFloat = isSelected && block.width > 110 ? 40 : 0
         var textArea = block.insetBy(dx: 10, dy: 0).divided(atDistance: labelWidth, from: .maxXEdge).remainder
         if caption.style != nil, textArea.width > 30, let icon = Self.styleIcon {
@@ -342,7 +343,7 @@ final class TimelineNSView: NSView {
 
     private func drawText(_ text: String, in rect: CGRect, color: NSColor, size: CGFloat) {
         guard rect.width > 8 else { return }
-        // Tekst długiego bloku zostaje w widocznej części.
+        // The text of a long block stays in the visible part.
         let left = max(rect.minX, min(6, rect.maxX - 40))
         let style = NSMutableParagraphStyle()
         style.lineBreakMode = .byTruncatingTail
@@ -354,7 +355,7 @@ final class TimelineNSView: NSView {
             attributes: [.font: font, .foregroundColor: color, .paragraphStyle: style])
     }
 
-    // MARK: Pisanie
+    // MARK: Typing
 
     private func editedBlock() -> CGRect? {
         guard let editing = content.editing, let caption = content.captions.first(where: { $0.id == editing.caption })
@@ -380,7 +381,7 @@ final class TimelineNSView: NSView {
         caretPoint = nil
     }
 
-    /// Pole trzyma się swojego bloku i rośnie razem z tekstem, gdy blok jest krótki.
+    /// The field sticks to its block and grows with the text when the block is short.
     private func placeEditor() {
         guard !editor.isHidden else { return }
         let lane = content.editing?.word == nil ? Lane.captions : Lane.words
@@ -390,11 +391,11 @@ final class TimelineNSView: NSView {
             x: min(max(left, 6), bounds.width - width - 6), y: lane.minY, width: width, height: lane.height)
     }
 
-    // MARK: Dostępność
+    // MARK: Accessibility
 
     override func accessibilityChildren() -> [Any]? { captionElements + (super.accessibilityChildren() ?? []) }
 
-    /// System trzyma do tych elementów tylko słabe odwołania, więc muszą żyć tak długo jak napisy.
+    /// The system holds these elements weakly, so they have to live as long as the captions.
     private func updateCaptionElements() {
         captionElements = content.captions.map { caption in
             CaptionElement(caption, isSelected: caption.id == content.selection, in: self) { [weak self] in
@@ -408,7 +409,7 @@ final class TimelineNSView: NSView {
         NSAccessibility.post(element: self, notification: .layoutChanged)
     }
 
-    // MARK: Mysz
+    // MARK: Mouse
 
     private func hit(_ point: CGPoint) -> Target {
         let inCaptions = (Lane.captions.minY - 3...Lane.captions.maxY + 1).contains(point.y)
@@ -522,7 +523,7 @@ final class TimelineNSView: NSView {
         needsDisplay = true
     }
 
-    /// Krawędź przyciąga się do głowicy odtwarzania.
+    /// An edge snaps to the playhead.
     private func snapped(_ time: Double) -> Double {
         abs(xPosition(time) - xPosition(self.time)) < 6 ? self.time : time
     }
@@ -551,25 +552,25 @@ final class TimelineNSView: NSView {
         case .background:
             let time = timeAt(convert(event.locationInWindow, from: nil).x)
             guard model.canAddCaption(at: time) else { return nil }
-            menu.addItem(MenuAction("Dodaj napis tutaj") { [model] in model.addCaption(at: time) })
+            menu.addItem(MenuAction("Add Caption Here") { [model] in model.addCaption(at: time) })
             return menu
         case .word(let caption, let word), .wordStart(let caption, let word):
             index = caption
             let id = content.captions[index].id
             model.selectWord(word, in: id)
             let own = content.captions[index].words[word].highlight
-            menu.addItem(MenuAction("Popraw słowo") { [model] in model.edit(id, word: word) })
+            menu.addItem(MenuAction("Edit Word") { [model] in model.edit(id, word: word) })
             menu.addItem(
-                MenuAction(own?.isPermanent == true ? "Podświetlaj tylko w swoim czasie" : "Podświetlaj przez cały napis") { [model] in
+                MenuAction(own?.isPermanent == true ? "Highlight Only When Spoken" : "Highlight for Whole Caption") { [model] in
                     var next = model.wordHighlight
                     next.isPermanent.toggle()
                     model.setHighlight(next)
                 })
             if own != nil {
-                menu.addItem(MenuAction("Przywróć podświetlenie ze stylu") { [model] in model.setHighlight(nil) })
+                menu.addItem(MenuAction("Restore Highlight from Style") { [model] in model.setHighlight(nil) })
             }
             if word > 0 {
-                menu.addItem(MenuAction("Podziel napis przed tym słowem") { [model] in model.split(id, beforeWord: word) })
+                menu.addItem(MenuAction("Split Caption Before This Word") { [model] in model.split(id, beforeWord: word) })
             }
             menu.addItem(.separator())
         case .captionBody(let caption), .captionStart(let caption), .captionEnd(let caption):
@@ -577,9 +578,9 @@ final class TimelineNSView: NSView {
         }
         let id = content.captions[index].id
         model.selection = id
-        menu.addItem(MenuAction("Popraw tekst") { [model] in model.edit(id) })
-        if model.canMerge(id) { menu.addItem(MenuAction("Połącz z następnym") { [model] in model.mergeWithNext(id) }) }
-        menu.addItem(MenuAction("Usuń napis") { [model] in model.delete(id) })
+        menu.addItem(MenuAction("Edit Text") { [model] in model.edit(id) })
+        if model.canMerge(id) { menu.addItem(MenuAction("Merge with Next") { [model] in model.mergeWithNext(id) }) }
+        menu.addItem(MenuAction("Delete Caption") { [model] in model.delete(id) })
         return menu
     }
 }
@@ -598,7 +599,7 @@ private final class CaptionElement: NSAccessibilityElement {
         setAccessibilityRole(.button)
         setAccessibilityEnabled(true)
         setAccessibilityLabel(caption.text)
-        setAccessibilityValue("od \(TimeText.format(caption.start)) do \(TimeText.format(caption.end))")
+        setAccessibilityValue(String(localized: "from \(TimeText.format(caption.start)) to \(TimeText.format(caption.end))"))
         setAccessibilitySelected(isSelected)
         setAccessibilityParent(view)
     }
@@ -613,7 +614,7 @@ private final class CaptionElement: NSAccessibilityElement {
     }
 }
 
-/// Pole tekstowe leżące na bloku osi czasu.
+/// The text field that sits on a timeline block.
 final class InlineEditor: NSView, NSTextFieldDelegate {
     enum Command {
         case commit, cancel, next, previous
@@ -635,11 +636,11 @@ final class InlineEditor: NSView, NSTextFieldDelegate {
         field.cell?.usesSingleLineMode = true
         field.cell?.isScrollable = true
         field.delegate = self
-        field.setAccessibilityLabel("Tekst napisu")
+        field.setAccessibilityLabel(String(localized: "Caption text"))
         addSubview(field)
     }
 
-    required init?(coder: NSCoder) { fatalError("init(coder:) nie jest używany") }
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     override var isFlipped: Bool { true }
     override var wantsUpdateLayer: Bool { true }
@@ -700,13 +701,13 @@ final class InlineEditor: NSView, NSTextFieldDelegate {
 private final class MenuAction: NSMenuItem {
     private let handler: () -> Void
 
-    init(_ title: String, handler: @escaping () -> Void) {
+    init(_ title: LocalizedStringResource, handler: @escaping () -> Void) {
         self.handler = handler
-        super.init(title: title, action: #selector(run), keyEquivalent: "")
+        super.init(title: String(localized: title), action: #selector(run), keyEquivalent: "")
         target = self
     }
 
-    required init(coder: NSCoder) { fatalError("init(coder:) nie jest używany") }
+    required init(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     @objc private func run() { handler() }
 }
@@ -715,7 +716,7 @@ private extension RGBA {
     var isLight: Bool { 0.2126 * red + 0.7152 * green + 0.0722 * blue > 0.45 }
 }
 
-/// Miniatury klatek, generowane dopiero dla widocznego fragmentu.
+/// Frame thumbnails, generated only for the visible part.
 @MainActor
 private final class FilmStrip {
     var onImage: () -> Void = {}

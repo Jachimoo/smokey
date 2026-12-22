@@ -40,7 +40,7 @@ public struct Project: Codable, Equatable, Sendable {
         return try JSONDecoder().decode(Project.self, from: data)
     }
 
-    /// Ścieżka względna ma pierwszeństwo, więc folder z filmem i projektem można przenieść w całości.
+    /// The relative path wins, so a folder with both the video and the project can be moved as a whole.
     public func locateVideo(projectURL: URL) -> URL? {
         let folder = projectURL.deletingLastPathComponent()
         let candidates = [

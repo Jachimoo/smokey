@@ -39,7 +39,7 @@ final class PreviewNSView: NSView {
         root.addSublayer(overlay)
     }
 
-    required init?(coder: NSCoder) { fatalError("init(coder:) nie jest używany") }
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     func show(_ caption: Caption?, activeWord: Int?, style: SubtitleStyle, canvas: CGSize) {
         let next = Content(caption: caption, word: activeWord, style: style, canvas: canvas)

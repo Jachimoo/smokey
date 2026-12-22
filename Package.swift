@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "smokey",
-    defaultLocalization: "pl",
+    defaultLocalization: "en",
     platforms: [.macOS(.v14)],
     products: [
         .executable(name: "smokey", targets: ["smokey"]),

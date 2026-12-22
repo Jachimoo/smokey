@@ -2,7 +2,7 @@ import AppKit
 import CoreText
 import QuartzCore
 
-/// Buduje warstwy Core Animation wspólne dla podglądu i eksportu.
+/// Builds the Core Animation layers shared by preview and export.
 public enum CaptionLayers {
     public static func layer(
         for caption: Caption, style: SubtitleStyle, canvas: CGSize, activeWord: Int?
@@ -55,7 +55,7 @@ public enum CaptionLayers {
         for (word, content) in glyphs {
             let look = looks[word.index]
             var color = look.mode == .color || look.mode == .reveal ? look.color : style.textColor
-            // Ciemniejszy, ale kryjący kolor: półprzezroczyste słowa ginęły na jasnym tle.
+            // Darker but opaque: translucent words got lost on bright footage.
             if look.isDimmed { color = RGBA(color.red * 0.62, color.green * 0.62, color.blue * 0.62, color.alpha) }
             let group = CALayer()
             group.frame = frame
@@ -69,7 +69,7 @@ public enum CaptionLayers {
         return root
     }
 
-    /// Wygląd słowa w danej chwili: `mode` jest inny niż `none` tylko wtedy, gdy słowo jest podświetlone.
+    /// How a word looks right now: `mode` differs from `none` only while the word is highlighted.
     static func look(
         of index: Int, in caption: Caption, style: SubtitleStyle, activeWord: Int?
     ) -> (mode: HighlightMode, color: RGBA, isDimmed: Bool) {
@@ -83,7 +83,7 @@ public enum CaptionLayers {
         )
     }
 
-    /// Lekko ukośny pas, jak pociągnięcie zakreślaczem.
+    /// A slightly slanted band, like a stroke of a highlighter.
     private static func markerPath(_ box: CGRect) -> CGPath {
         let band = CGRect(
             x: box.minX - box.height * 0.1, y: box.minY + box.height * 0.13,
@@ -140,7 +140,7 @@ public enum CaptionLayers {
         return (path, images)
     }
 
-    /// Emoji nie mają konturów, więc trafiają do warstwy jako bitmapa.
+    /// Emoji have no outlines, so they go into the layer as a bitmap.
     private static func colorGlyphLayer(_ run: CTRun, origin: CGPoint) -> CALayer? {
         var ascent: CGFloat = 0
         var descent: CGFloat = 0

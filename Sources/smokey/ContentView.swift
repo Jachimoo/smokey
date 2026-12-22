@@ -21,7 +21,7 @@ struct ContentView: View {
         .navigationTitle(model.videoURL?.lastPathComponent ?? "smokey")
         .toolbar { ToolbarView() }
         .alert(
-            "Coś poszło nie tak",
+            "Something went wrong",
             isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } })
         ) {
             Button("OK", role: .cancel) {}
@@ -34,33 +34,27 @@ struct ContentView: View {
 struct ToolbarView: ToolbarContent {
     @Environment(AppModel.self) private var model
 
-    static let languages: [(code: String, name: String)] = [
-        ("pl", "Polski"), ("en", "Angielski"), ("de", "Niemiecki"), ("fr", "Francuski"), ("es", "Hiszpański"),
-        ("it", "Włoski"), ("pt", "Portugalski"), ("uk", "Ukraiński"), ("cs", "Czeski"), ("sk", "Słowacki"),
-        ("ru", "Rosyjski"), ("nl", "Niderlandzki"), ("sv", "Szwedzki"), ("ja", "Japoński"),
-    ]
-
     var body: some ToolbarContent {
         @Bindable var model = model
         ToolbarItem(placement: .navigation) {
-            Button("Otwórz", systemImage: "folder") { model.chooseFile() }
-                .help("Otwórz film lub projekt")
+            Button("Open", systemImage: "folder") { model.chooseFile() }
+                .help("Open a video or project")
                 .disabled(model.isBusy)
         }
         if model.videoURL != nil {
             ToolbarItemGroup(placement: .primaryAction) {
-                Picker("Język", selection: $model.language) {
-                    Text("Wykryj język").tag(String?.none)
+                Picker("Spoken language", selection: $model.language) {
+                    Text("Detect language").tag(String?.none)
                     Divider()
-                    ForEach(Self.languages, id: \.code) { Text($0.name).tag(String?.some($0.code)) }
+                    ForEach(SpeechLanguage.codes, id: \.self) { Text(SpeechLanguage.name($0)).tag(String?.some($0)) }
                 }
-                .help("Język mowy w filmie")
-                Button("Transkrybuj", systemImage: "waveform") { model.transcribe() }
+                .help("Language spoken in the video")
+                Button("Transcribe", systemImage: "waveform") { model.transcribe() }
                     .labelStyle(.titleAndIcon)
-                    .help("Rozpoznaj mowę i utwórz napisy")
-                Menu("Eksportuj", systemImage: "square.and.arrow.up") {
-                    Button("Film MP4 z napisami…") { model.exportVideo() }
-                    Button("Plik SRT…") { model.exportSRT() }
+                    .help("Recognize speech and create captions")
+                Menu("Export", systemImage: "square.and.arrow.up") {
+                    Button("MP4 Video with Captions…") { model.exportVideo() }
+                    Button("SRT File…") { model.exportSRT() }
                 }
                 .labelStyle(.titleAndIcon)
                 .disabled(model.captions.isEmpty)
@@ -78,9 +72,9 @@ struct WelcomeView: View {
             Image(systemName: "captions.bubble")
                 .font(.system(size: 52, weight: .light))
                 .foregroundStyle(isTargeted ? Color.accentColor : .secondary)
-            Text("Upuść tutaj film").font(.title2.weight(.semibold))
-            Text("MP4 lub MOV. Wszystko dzieje się na tym Macu.").foregroundStyle(.secondary)
-            Button("Wybierz plik…") { model.chooseFile() }
+            Text("Drop a video here").font(.title2.weight(.semibold))
+            Text("MP4 or MOV. Everything happens on this Mac.").foregroundStyle(.secondary)
+            Button("Choose File…") { model.chooseFile() }
                 .controlSize(.large)
                 .disabled(model.isBusy)
         }
@@ -115,10 +109,10 @@ struct EditorView: View {
                 .overlay(alignment: .bottom) {
                     if model.captions.isEmpty, !model.isBusy {
                         HStack(spacing: 12) {
-                            Text("Brak napisów. Utwórz je z mowy albo kliknij tu dwukrotnie i wpisz własny.")
+                            Text("No captions yet. Create them from speech, or double-click here to write your own.")
                                 .foregroundStyle(.secondary)
                                 .allowsHitTesting(false)
-                            Button("Transkrybuj") { model.transcribe() }.buttonStyle(.borderedProminent)
+                            Button("Transcribe") { model.transcribe() }.buttonStyle(.borderedProminent)
                         }
                         .frame(height: TimelineNSView.captionsHeight)
                         .padding(.bottom, 18)
@@ -128,7 +122,7 @@ struct EditorView: View {
     }
 }
 
-/// Narzędzia działające na zaznaczonym napisie.
+/// Tools for the selected caption.
 struct EditTools: View {
     @Environment(AppModel.self) private var model
     @State private var showsSegmentation = false
@@ -136,32 +130,32 @@ struct EditTools: View {
     var body: some View {
         @Bindable var model = model
         HStack(spacing: 12) {
-            Button("Dodaj", systemImage: "plus") { model.addCaption(at: model.clock.time) }
+            Button("Add", systemImage: "plus") { model.addCaption(at: model.clock.time) }
                 .disabled(!model.canAddCaption(at: model.clock.time))
-                .help("Dodaj napis przy głowicy (⌘N)")
-            Button("Tnij", systemImage: "scissors") { model.cut() }
+                .help("Add a caption at the playhead (⌘N)")
+            Button("Cut", systemImage: "scissors") { model.cut() }
                 .disabled(!model.canCut)
-                .help("Przetnij napis przy głowicy (B)")
-            Button("Połącz", systemImage: "arrow.triangle.merge") {
+                .help("Cut the caption at the playhead (B)")
+            Button("Merge", systemImage: "arrow.triangle.merge") {
                 if let id = model.selection { model.mergeWithNext(id) }
             }
             .disabled(!(model.selection.map(model.canMerge) ?? false))
-            .help("Połącz zaznaczony napis z następnym (⌘J)")
-            Button("Usuń", systemImage: "trash") { model.deleteSelection() }
+            .help("Merge the selected caption with the next one (⌘J)")
+            Button("Delete", systemImage: "trash") { model.deleteSelection() }
                 .disabled(model.selectedCaption == nil)
-                .help("Usuń zaznaczone słowo lub napis (Backspace)")
-            Button("Podział…", systemImage: "text.alignleft") { showsSegmentation = true }
+                .help("Delete the selected word or caption (⌫)")
+            Button("Split…", systemImage: "text.alignleft") { showsSegmentation = true }
                 .disabled(model.captions.isEmpty)
-                .help("Ile słów i linii ma mieć jeden napis")
+                .help("How many words and lines one caption can have")
                 .popover(isPresented: $showsSegmentation) {
                     VStack(alignment: .leading, spacing: 12) {
-                        Stepper("Słowa w napisie: \(model.segmentation.maxWords)", value: $model.segmentation.maxWords, in: 1...12)
-                        Stepper("Linie w napisie: \(model.segmentation.maxLines)", value: $model.segmentation.maxLines, in: 1...3)
-                        Button("Podziel wszystkie od nowa") {
+                        Stepper("Words per caption: \(model.segmentation.maxWords)", value: $model.segmentation.maxWords, in: 1...12)
+                        Stepper("Lines per caption: \(model.segmentation.maxLines)", value: $model.segmentation.maxLines, in: 1...3)
+                        Button("Split All Again") {
                             model.resegment()
                             showsSegmentation = false
                         }
-                        Text("Poprawki tekstu i style zostają.").font(.caption).foregroundStyle(.secondary)
+                        Text("Your text edits and styles stay.").font(.caption).foregroundStyle(.secondary)
                     }
                     .monospacedDigit()
                     .padding(16)
@@ -189,9 +183,9 @@ struct TransportBar: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
-            .help("Odtwórz lub wstrzymaj (spacja)")
-            .accessibilityLabel(model.clock.isPlaying ? "Wstrzymaj" : "Odtwórz")
-            Text("\(TimeText.format(model.clock.time)) / \(TimeText.format(model.duration))")
+            .help("Play or pause (space)")
+            .accessibilityLabel(model.clock.isPlaying ? "Pause" : "Play")
+            Text(verbatim: "\(TimeText.format(model.clock.time)) / \(TimeText.format(model.duration))")
                 .font(.callout.monospacedDigit())
                 .foregroundStyle(.secondary)
                 .fixedSize()
@@ -205,8 +199,8 @@ struct TransportBar: View {
             )
             .controlSize(.small)
             .frame(width: 130)
-            .help("Powiększenie osi czasu. Możesz też rozsunąć palce na gładziku.")
-            .accessibilityLabel("Powiększenie osi czasu")
+            .help("Timeline zoom. You can also pinch on the trackpad.")
+            .accessibilityLabel("Timeline zoom")
             Image(systemName: "plus.magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
         }
         .padding(.horizontal, 14)
@@ -230,15 +224,15 @@ struct StatusBar: View {
                     Text(activity.title)
                 }
                 Spacer()
-                Button("Anuluj") { model.cancel() }
+                Button("Cancel") { model.cancel() }
             }
         } else if let url = model.exportedURL {
             bar {
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                Text("Zapisano „\(url.lastPathComponent)”").lineLimit(1).truncationMode(.middle)
+                Text("Saved “\(url.lastPathComponent)”").lineLimit(1).truncationMode(.middle)
                 Spacer()
-                Button("Pokaż w Finderze") { model.revealExport() }
-                Button("Zamknij") { model.dismissExport() }
+                Button("Show in Finder") { model.revealExport() }
+                Button("Close") { model.dismissExport() }
             }
         }
     }
@@ -253,8 +247,10 @@ struct StatusBar: View {
 }
 
 enum TimeText {
+    static let separator = Locale.current.decimalSeparator ?? "."
+
     static func format(_ seconds: Double) -> String {
         let total = Int((max(0, seconds) * 100).rounded())
-        return String(format: "%d:%02d,%02d", total / 6000, total / 100 % 60, total % 100)
+        return String(format: "%d:%02d%@%02d", total / 6000, total / 100 % 60, separator, total % 100)
     }
 }

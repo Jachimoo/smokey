@@ -1,10 +1,10 @@
 import Foundation
 
-/// Podświetlenie jednego słowa, ważniejsze niż ustawienie stylu.
+/// The highlight of one word. Overrides the style.
 public struct WordHighlight: Codable, Hashable, Sendable {
     public var mode: HighlightMode
     public var color: RGBA
-    /// Widoczne przez cały napis, a nie tylko w chwili wypowiadania słowa.
+    /// Visible for the whole caption, not only while the word is spoken.
     public var isPermanent: Bool
 
     public init(mode: HighlightMode, color: RGBA, isPermanent: Bool = false) {
@@ -37,7 +37,7 @@ public struct Caption: Codable, Hashable, Identifiable, Sendable {
     public var start: Double
     public var end: Double
     public var words: [CaptionWord]
-    /// Własny styl napisu, ważniejszy niż styl filmu.
+    /// The caption's own style. Overrides the video's style.
     public var style: SubtitleStyle?
 
     public init(
@@ -59,8 +59,8 @@ public struct Caption: Codable, Hashable, Identifiable, Sendable {
         return words.lastIndex { $0.start <= time } ?? (words.isEmpty ? nil : 0)
     }
 
-    /// Okno podświetlenia słowa: trwa do początku następnego, żeby podświetlenie nie migało w przerwach.
-    /// Pierwsze słowo zaczyna się razem z napisem.
+    /// A word stays highlighted until the next one starts, so the highlight does not flicker in pauses.
+    /// The first word starts together with the caption.
     public func highlightWindow(for index: Int) -> ClosedRange<Double> {
         let from = index == 0 ? start : min(max(start, words[index].start), end)
         let to = index + 1 < words.count ? words[index + 1].start : end

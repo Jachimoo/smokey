@@ -113,11 +113,11 @@ func timed(_ text: String, start: Double = 0, step: Double = 0.4) -> [CaptionWor
         #expect(abs(large.width / small.width - 2) < 0.02)
     }
 
-    @Test func presetFontsCoverPolish() {
+    @Test func presetFontsCoverInterfaceLanguages() {
         for preset in StylePreset.all {
             let font = CaptionLayout.font(for: preset.style, size: 40)
             #expect(CTFontCopyFamilyName(font) as String == preset.style.fontFamily)
-            let characters = Array("ąćęłńóśźżĄĆĘŁŃÓŚŹŻ".utf16)
+            let characters = Array("ąćęłńóśźżĄĆĘŁŃÓŚŹŻäöüßÄÖÜàâçéèêëîïôùûœÀÂÇÉÈÊËÎÏÔÙÛŒáíúñÁÍÚÑ¿¡«»".utf16)
             var glyphs = [CGGlyph](repeating: 0, count: characters.count)
             #expect(CTFontGetGlyphsForCharacters(font, characters, &glyphs, characters.count), "\(preset.name)")
         }

@@ -1,8 +1,8 @@
 import Foundation
 
 public enum Retimer {
-    /// Przenosi czasy ze starych słów na nowy tekst. Niezmienione słowa zachowują swoje czasy,
-    /// a zmienione fragmenty dzielą między siebie czas fragmentu, który zastąpiły.
+    /// Moves the timing of the old words to the new text. Unchanged words keep their times,
+    /// and changed parts share the time of the part they replaced.
     public static func retime(_ caption: Caption, text: String) -> Caption {
         let tokens = text.split(whereSeparator: \.isWhitespace).map(String.init)
         guard !tokens.isEmpty else { return caption }
@@ -33,7 +33,7 @@ public enum Retimer {
                         shared[0].highlight = last.highlight
                         words += shared
                     } else if oldMatch < old.count {
-                        // Wstawka przed pierwszym słowem, bez wolnego czasu: dzieli czas z tym słowem.
+                        // Text added before the first word with no free time shares the time of that word.
                         var shared = distribute(
                             inserted + [tokens[newMatch]], from: min(from, old[oldMatch].start), to: old[oldMatch].end)
                         shared[shared.count - 1].highlight = old[oldMatch].highlight
@@ -58,7 +58,7 @@ public enum Retimer {
         return result
     }
 
-    /// Zmienia jedno słowo. Kilka słów dzieli między siebie jego czas, a pusty tekst je usuwa.
+    /// Changes one word. Several words share its time, and empty text removes it.
     public static func replaceWord(_ caption: Caption, index: Int, text: String) -> Caption {
         guard caption.words.indices.contains(index) else { return caption }
         let tokens = text.split(whereSeparator: \.isWhitespace).map(String.init)
@@ -74,7 +74,7 @@ public enum Retimer {
 
     static let minimumWord = 0.08
 
-    /// Dłuższe słowa dostają proporcjonalnie więcej czasu.
+    /// Longer words get proportionally more time.
     static func distribute(_ tokens: [String], from: Double, to: Double) -> [CaptionWord] {
         let weights = tokens.map { Double($0.count + 1) }
         let total = weights.reduce(0, +)
@@ -115,8 +115,8 @@ public enum Retimer {
         return result
     }
 
-    /// Przesunięcie zachowuje rytm, przycięcie skraca skrajne słowa, a gdy zabraknie na nie miejsca,
-    /// wszystkie słowa są skalowane do nowego zakresu.
+    /// Moving keeps the rhythm, trimming shortens the outer words, and when there is no room for them
+    /// all words are scaled to the new range.
     public static func setTimes(_ caption: Caption, start: Double, end: Double) -> Caption {
         var result = caption
         let start = max(0, start)
@@ -150,7 +150,7 @@ public enum Retimer {
 
     public static let minimumCaption = 0.1
 
-    /// Przesuwa granicę między słowem `index` a poprzednim, nie naruszając pozostałych słów.
+    /// Moves the boundary between word `index` and the previous one without touching the others.
     public static func moveWordStart(_ caption: Caption, index: Int, to time: Double) -> Caption {
         guard index > 0, index < caption.words.count else { return caption }
         let previousStart = caption.highlightWindow(for: index - 1).lowerBound
@@ -179,7 +179,7 @@ public extension Array where Element == Caption {
         self[index] = Retimer.retime(self[index], text: text)
     }
 
-    /// Czasy są ograniczane sąsiednimi napisami, żeby napisy nigdy się nie nakładały.
+    /// Times are limited by the neighbors, so captions never overlap.
     mutating func setTimes(at index: Int, start: Double, end: Double, duration: Double) {
         let lower = index > 0 ? self[index - 1].end : 0
         let upper = Swift.max(lower, index + 1 < count ? self[index + 1].start : duration)
@@ -189,7 +189,7 @@ public extension Array where Element == Caption {
         self[index] = Retimer.setTimes(self[index], start: start, end: end)
     }
 
-    /// Przeciąga krawędź napisu. Gdy wejdzie na sąsiada, sąsiad ustępuje miejsca do minimalnej długości.
+    /// Drags a caption's edge. A neighbor in the way gives up room until it reaches its minimum length.
     mutating func resize(at index: Int, start: Double? = nil, end: Double? = nil, duration: Double) {
         let shortest = 0.2
         if let start {
@@ -212,7 +212,7 @@ public extension Array where Element == Caption {
         }
     }
 
-    /// Przesuwa cały napis, zatrzymując go na sąsiadach.
+    /// Moves the whole caption, stopping at its neighbors.
     mutating func move(at index: Int, start: Double, duration: Double) {
         let length = self[index].end - self[index].start
         let lower = index > 0 ? self[index - 1].end : 0
@@ -235,7 +235,7 @@ public extension Array where Element == Caption {
         replaceSubrange(index...index, with: [first, second])
     }
 
-    /// Cięcie wypada na granicy słów najbliższej głowicy odtwarzania, a poza napisem w środku.
+    /// The cut lands on the word boundary nearest to the playhead, or in the middle when it is elsewhere.
     func splitPoint(at index: Int, time: Double) -> Int? {
         let caption = self[index]
         guard caption.words.count > 1 else { return nil }
@@ -245,7 +245,7 @@ public extension Array where Element == Caption {
         return (caption.words.count + 1) / 2
     }
 
-    /// Wstawia napis w wolne miejsce. Zwraca jego indeks albo nil, gdy nie ma tam miejsca.
+    /// Inserts a caption into free space. Returns its index, or nil when there is no room.
     mutating func insert(text: String, at time: Double, duration: Double) -> Int? {
         let index = firstIndex { $0.end > time } ?? count
         let lower = index > 0 ? self[index - 1].end : 0
@@ -263,7 +263,7 @@ public extension Array where Element == Caption {
         if self[index].words.count == 1 { remove(at: index) } else { self[index].words.remove(at: word) }
     }
 
-    /// Przenosi własne style na napisy podzielone od nowa: decyduje napis, z którego pochodzi pierwsze słowo.
+    /// Carries own styles over to captions that were split again, following the caption of the first word.
     mutating func inheritStyles(from old: [Caption]) {
         for index in indices {
             guard let first = self[index].words.first else { continue }
