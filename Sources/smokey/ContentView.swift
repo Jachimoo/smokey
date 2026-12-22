@@ -100,14 +100,14 @@ struct EditorView: View {
     var body: some View {
         VStack(spacing: 0) {
             HSplitView {
-                CaptionListView().frame(minWidth: 280, idealWidth: 320, maxWidth: 480)
+                CaptionListView().frame(minWidth: 260, idealWidth: 300, maxWidth: 340)
                 PreviewView()
                     .onTapGesture {
                         model.endEditing()
                         model.togglePlayback()
                     }
                     .frame(minWidth: 380, maxWidth: .infinity, maxHeight: .infinity)
-                StyleInspector().frame(minWidth: 260, idealWidth: 280, maxWidth: 340)
+                StyleInspector().frame(minWidth: 260, idealWidth: 280, maxWidth: 300)
             }
             Divider()
             TransportBar()
