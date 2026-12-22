@@ -1,0 +1,456 @@
+import AVFoundation
+import AppKit
+import NapisyCore
+import Observation
+import UniformTypeIdentifiers
+
+/// Osobny obiekt, żeby tykanie zegara odświeżało tylko pasek odtwarzania, a nie całe okno.
+@MainActor @Observable
+final class PlaybackClock {
+    var time = 0.0
+    var isPlaying = false
+}
+
+struct Activity {
+    var title: String
+    var fraction: Double?
+}
+
+@MainActor @Observable
+final class AppModel {
+    static let shared = AppModel()
+
+    private(set) var videoURL: URL?
+    private(set) var info: VideoInfo?
+    private(set) var captions: [Caption] = []
+    private(set) var style = SubtitleStyle.default
+    private(set) var activity: Activity?
+    private(set) var activeCaptionID: Caption.ID?
+    private(set) var exportedURL: URL?
+    var segmentation = SegmentationOptions()
+    var language: String? = "pl"
+    var selection: Caption.ID?
+    var errorMessage: String?
+
+    let clock = PlaybackClock()
+    @ObservationIgnored let player = AVPlayer()
+
+    @ObservationIgnored private let transcriber = Transcriber()
+    @ObservationIgnored private let history = UndoManager()
+    @ObservationIgnored private var job: Task<Void, Never>?
+    @ObservationIgnored private var jobID = 0
+    @ObservationIgnored private var projectURL: URL?
+    @ObservationIgnored private var savedState: Snapshot?
+    @ObservationIgnored private var textEdit: (baseline: Caption, registered: Bool)?
+    @ObservationIgnored private var lastStyleChange = Date.distantPast
+    @ObservationIgnored private var seekTarget: Double?
+    @ObservationIgnored private var isSeeking = false
+
+    private struct Snapshot: Equatable {
+        var captions: [Caption]
+        var style: SubtitleStyle
+    }
+
+    private init() {
+        player.actionAtItemEnd = .pause
+        player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 60), queue: .main) { [weak self] time in
+            MainActor.assumeIsolated { self?.tick(time.seconds) }
+        }
+    }
+
+    var isBusy: Bool { activity != nil }
+    var canExport: Bool { !captions.isEmpty && !isBusy }
+    var duration: Double { info?.duration.seconds ?? 0 }
+    var canvas: CGSize { info?.displaySize ?? CGSize(width: 1920, height: 1080) }
+    var selectedIndex: Int? { captions.firstIndex { $0.id == selection } }
+
+    // MARK: Odtwarzanie
+
+    private func tick(_ time: Double) {
+        guard seekTarget == nil else { return }
+        clock.time = time
+        clock.isPlaying = player.rate != 0
+        updateActiveCaption()
+    }
+
+    private func updateActiveCaption() {
+        let active = captions.index(at: clock.time).map { captions[$0].id }
+        if active != activeCaptionID { activeCaptionID = active }
+    }
+
+    func togglePlayback() {
+        if player.rate != 0 {
+            player.pause()
+        } else {
+            if clock.time >= duration - 0.05 { seek(to: 0) }
+            player.play()
+        }
+        clock.isPlaying = player.rate != 0
+    }
+
+    /// Kolejne żądania zastępują się nawzajem, dzięki czemu przeciąganie suwaka jest płynne.
+    func seek(to time: Double) {
+        let target = min(max(0, time), max(0, duration - 0.01))
+        clock.time = target
+        seekTarget = target
+        updateActiveCaption()
+        performSeek()
+    }
+
+    private func performSeek() {
+        guard !isSeeking, let target = seekTarget else { return }
+        isSeeking = true
+        player.seek(to: CMTime(seconds: target, preferredTimescale: 60000), toleranceBefore: .zero, toleranceAfter: .zero) {
+            [weak self] _ in
+            Task { @MainActor in
+                guard let self else { return }
+                self.isSeeking = false
+                if self.seekTarget == target { self.seekTarget = nil } else { self.performSeek() }
+            }
+        }
+    }
+
+    func select(_ id: Caption.ID) {
+        selection = id
+        guard let index = selectedIndex, !captions[index].contains(clock.time) else { return }
+        player.pause()
+        seek(to: captions[index].start + 0.001)
+    }
+
+    // MARK: Pliki
+
+    static let videoTypes: [UTType] = [.mpeg4Movie, .quickTimeMovie]
+
+    func chooseFile() {
+        guard !isBusy else { return }
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = Self.videoTypes + [.json]
+        panel.message = "Wybierz film MP4 lub MOV albo zapisany projekt JSON"
+        if panel.runModal() == .OK, let url = panel.url { open(url) }
+    }
+
+    func open(_ url: URL) {
+        guard !isBusy else { return }
+        guard let type = UTType(filenameExtension: url.pathExtension),
+            type == .json || Self.videoTypes.contains(where: type.conforms)
+        else {
+            errorMessage = NapisyError.unreadableFile(url.lastPathComponent).localizedDescription
+            return
+        }
+        guard confirmDiscard() else { return }
+        if type == .json { openProject(url) } else { load(video: url, project: nil, projectURL: nil) }
+    }
+
+    private func openProject(_ url: URL) {
+        do {
+            let project = try Project.load(from: url)
+            if let video = project.locateVideo(projectURL: url) {
+                load(video: video, project: project, projectURL: url)
+                return
+            }
+            let panel = NSOpenPanel()
+            panel.allowedContentTypes = Self.videoTypes
+            panel.message = "Nie znaleziono filmu „\(URL(filePath: project.videoPath).lastPathComponent)”. Wskaż jego nowe położenie."
+            if panel.runModal() == .OK, let video = panel.url { load(video: video, project: project, projectURL: url) }
+        } catch let error as NapisyError {
+            errorMessage = error.localizedDescription
+        } catch {
+            errorMessage = "Plik „\(url.lastPathComponent)” nie jest poprawnym projektem."
+        }
+    }
+
+    private func load(video url: URL, project: Project?, projectURL: URL?) {
+        run("Otwieram film…") { [self] _ in
+            let info = try await VideoInfo.load(url)
+            let asset = AVURLAsset(url: url)
+            guard let track = try await asset.loadTracks(withMediaType: .video).first else {
+                throw NapisyError.noVideoTrack
+            }
+            try Task.checkCancellation()
+            let item = AVPlayerItem(asset: asset)
+            item.videoComposition = info.composition(track: track)
+            player.replaceCurrentItem(with: item)
+            self.info = info
+            videoURL = url
+            self.projectURL = projectURL
+            captions = project?.captions ?? []
+            if let project {
+                style = project.style
+                segmentation = project.segmentation
+                language = project.language
+            }
+            exportedURL = nil
+            selection = nil
+            textEdit = nil
+            history.removeAllActions()
+            savedState = Snapshot(captions: captions, style: style)
+            seek(to: 0)
+        }
+    }
+
+    func saveProject(asNew: Bool = false) {
+        endEditing()
+        guard let videoURL else { return }
+        var target = asNew ? nil : projectURL
+        if target == nil { target = askForDestination(type: .json, suffix: "", folder: videoURL) }
+        guard let target else { return }
+        do {
+            try Project(video: videoURL, language: language, segmentation: segmentation, style: style, captions: captions)
+                .save(to: target)
+            projectURL = target
+            savedState = Snapshot(captions: captions, style: style)
+        } catch {
+            errorMessage = "Nie udało się zapisać projektu: \(error.localizedDescription)"
+        }
+    }
+
+    func confirmDiscard() -> Bool {
+        endEditing()
+        guard videoURL != nil, !captions.isEmpty, savedState != Snapshot(captions: captions, style: style) else { return true }
+        let alert = NSAlert()
+        alert.messageText = "Masz niezapisane zmiany w napisach"
+        alert.informativeText = "Jeśli nie zapiszesz projektu, zmiany przepadną."
+        alert.addButton(withTitle: "Zapisz projekt")
+        alert.addButton(withTitle: "Anuluj")
+        alert.addButton(withTitle: "Nie zapisuj")
+        switch alert.runModal() {
+        case .alertFirstButtonReturn:
+            saveProject()
+            return savedState == Snapshot(captions: captions, style: style)
+        case .alertThirdButtonReturn: return true
+        default: return false
+        }
+    }
+
+    private func askForDestination(type: UTType, suffix: String, folder video: URL) -> URL? {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [type]
+        panel.directoryURL = video.deletingLastPathComponent()
+        panel.nameFieldStringValue = video.deletingPathExtension().lastPathComponent + suffix
+        panel.canCreateDirectories = true
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+
+    // MARK: Zadania w tle
+
+    private func run(
+        _ title: String, fraction: Double? = nil,
+        _ work: @escaping @MainActor (_ report: @escaping @Sendable (Activity) -> Void) async throws -> Void
+    ) {
+        let previous = job
+        jobID += 1
+        let id = jobID
+        activity = Activity(title: title, fraction: fraction)
+        exportedURL = nil
+        job = Task {
+            await previous?.value
+            do {
+                try Task.checkCancellation()
+                try await work { update in
+                    Task { @MainActor in
+                        guard self.jobID == id, self.activity != nil else { return }
+                        self.activity = update
+                    }
+                }
+            } catch {
+                if self.jobID == id, !Task.isCancelled, !(error is CancellationError) {
+                    errorMessage = error.localizedDescription
+                }
+            }
+            if self.jobID == id { activity = nil }
+        }
+    }
+
+    func cancel() {
+        job?.cancel()
+        jobID += 1
+        activity = nil
+    }
+
+    func transcribe() {
+        guard let videoURL, !isBusy else { return }
+        endEditing()
+        player.pause()
+        let language = language
+        run("Przygotowuję dźwięk…") { [self] report in
+            let transcript = try await transcriber.transcribe(url: videoURL, language: language) { stage in
+                report(Self.activity(for: stage))
+            }
+            try Task.checkCancellation()
+            mutate {
+                self.captions = self.segment(transcript.words)
+            }
+            selection = nil
+        }
+    }
+
+    nonisolated private static func activity(for stage: TranscriptionStage) -> Activity {
+        switch stage {
+        case .extractingAudio: Activity(title: "Przygotowuję dźwięk…")
+        case .downloadingModel(let value):
+            Activity(title: "Pobieram model mowy (1,6 GB, tylko za pierwszym razem)", fraction: value)
+        case .loadingModel: Activity(title: "Wczytuję model. Za pierwszym razem może to potrwać kilka minut…")
+        case .detectingLanguage: Activity(title: "Rozpoznaję język…")
+        case .transcribing(let value): Activity(title: "Transkrybuję", fraction: value)
+        }
+    }
+
+    func exportVideo() {
+        endEditing()
+        guard let videoURL, canExport,
+            let target = askForDestination(type: .mpeg4Movie, suffix: " – napisy", folder: videoURL)
+        else { return }
+        player.pause()
+        let captions = captions
+        let style = style
+        run("Eksportuję film", fraction: 0) { [self] report in
+            try await Task.detached(priority: .userInitiated) {
+                try Task.checkCancellation()
+                try await Exporter.export(video: videoURL, captions: captions, style: style, to: target) {
+                    report(Activity(title: "Eksportuję film", fraction: $0))
+                }
+            }.cancellableValue
+            exportedURL = target
+        }
+    }
+
+    func exportSRT() {
+        endEditing()
+        guard let videoURL, !captions.isEmpty,
+            let target = askForDestination(
+                type: UTType(filenameExtension: "srt") ?? .plainText, suffix: "", folder: videoURL)
+        else { return }
+        do {
+            try SRT.write(captions, to: target)
+            exportedURL = target
+        } catch {
+            errorMessage = "Nie udało się zapisać napisów: \(error.localizedDescription)"
+        }
+    }
+
+    func revealExport() {
+        if let exportedURL { NSWorkspace.shared.activateFileViewerSelecting([exportedURL]) }
+    }
+
+    func dismissExport() { exportedURL = nil }
+
+    // MARK: Edycja
+
+    private func segment(_ words: [CaptionWord]) -> [Caption] {
+        let style = style
+        let canvas = canvas
+        return Segmenter.segment(words, options: segmentation) {
+            CaptionLayout(words: $0, style: style, canvas: canvas).lineCount
+        }
+    }
+
+    private func mutate(_ change: () -> Void) {
+        registerUndo()
+        change()
+        updateActiveCaption()
+    }
+
+    private func registerUndo() {
+        let snapshot = Snapshot(captions: captions, style: style)
+        history.registerUndo(withTarget: self) { model in
+            MainActor.assumeIsolated {
+                model.registerUndo()
+                model.captions = snapshot.captions
+                model.style = snapshot.style
+                model.updateActiveCaption()
+            }
+        }
+    }
+
+    private var fieldUndoManager: UndoManager? {
+        (NSApp.keyWindow?.firstResponder as? NSTextView)?.undoManager
+    }
+
+    func undo() {
+        if let field = fieldUndoManager, field.canUndo { field.undo() } else if history.canUndo { history.undo() }
+    }
+
+    func redo() {
+        if let field = fieldUndoManager, field.canRedo { field.redo() } else if history.canRedo { history.redo() }
+    }
+
+    private func endEditing() { NSApp.keyWindow?.makeFirstResponder(nil) }
+
+    func beginTextEdit(_ id: Caption.ID) {
+        guard let caption = captions.first(where: { $0.id == id }) else { return }
+        textEdit = (caption, false)
+    }
+
+    /// Przelicza zawsze od stanu sprzed edycji, więc przejściowe stany w trakcie pisania nie psują czasów.
+    func updateText(_ id: Caption.ID, _ text: String) {
+        guard let index = captions.firstIndex(where: { $0.id == id }), text != captions[index].text else { return }
+        if textEdit?.baseline.id != id { textEdit = (captions[index], false) }
+        guard let edit = textEdit else { return }
+        let updated = Retimer.retime(edit.baseline, text: text)
+        guard updated != captions[index] else { return }
+        if !edit.registered {
+            registerUndo()
+            textEdit?.registered = true
+        }
+        captions[index] = updated
+    }
+
+    func endTextEdit() { textEdit = nil }
+
+    func setTimes(_ id: Caption.ID, start: Double? = nil, end: Double? = nil) {
+        guard let index = captions.firstIndex(where: { $0.id == id }) else { return }
+        let caption = captions[index]
+        mutate { captions.setTimes(at: index, start: start ?? caption.start, end: end ?? caption.end, duration: duration) }
+    }
+
+    func canSplit(_ id: Caption.ID) -> Bool {
+        captions.first { $0.id == id }.map { $0.words.count > 1 } ?? false
+    }
+
+    func split(_ id: Caption.ID) {
+        endEditing()
+        guard let index = captions.firstIndex(where: { $0.id == id }),
+            let word = captions.splitPoint(at: index, time: clock.time)
+        else { return }
+        mutate { captions.split(at: index, beforeWord: word) }
+    }
+
+    func canMerge(_ id: Caption.ID) -> Bool { captions.last?.id != id }
+
+    func mergeWithNext(_ id: Caption.ID) {
+        endEditing()
+        guard let index = captions.firstIndex(where: { $0.id == id }), index + 1 < captions.count else { return }
+        mutate { captions.mergeWithNext(at: index) }
+    }
+
+    func delete(_ id: Caption.ID) {
+        endEditing()
+        guard let index = captions.firstIndex(where: { $0.id == id }) else { return }
+        mutate { captions.remove(at: index) }
+        selection = captions.isEmpty ? nil : captions[min(index, captions.count - 1)].id
+    }
+
+    func resegment() {
+        endEditing()
+        guard !captions.isEmpty else { return }
+        mutate { captions = segment(captions.flatMap(\.words)) }
+        selection = nil
+    }
+
+    func apply(_ preset: StylePreset) { mutate { style = preset.style } }
+
+    func setStyle<Value>(_ keyPath: WritableKeyPath<SubtitleStyle, Value>, _ value: Value) {
+        // Ciągły ruch suwaka to jeden krok cofania.
+        if Date().timeIntervalSince(lastStyleChange) > 0.7 { registerUndo() }
+        lastStyleChange = Date()
+        style[keyPath: keyPath] = value
+    }
+}
+
+private extension Task where Failure == Error {
+    var cancellableValue: Success {
+        get async throws {
+            try await withTaskCancellationHandler { try await value } onCancel: { cancel() }
+        }
+    }
+}

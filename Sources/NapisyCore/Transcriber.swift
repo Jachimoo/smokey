@@ -1,5 +1,5 @@
 import AVFoundation
-import WhisperKit
+@preconcurrency import WhisperKit
 
 public struct Transcript: Codable, Sendable {
     public var language: String
@@ -27,6 +27,7 @@ public actor Transcriber {
     static let approximateModelBytes = 1_638_500_000.0
 
     private var kit: WhisperKit?
+    private var loading: Task<WhisperKit, Error>?
     private let baseFolder: URL
 
     public static var defaultModelFolder: URL {
@@ -98,17 +99,29 @@ public actor Transcriber {
         return words
     }
 
+    /// Wczytywania modelu nie da się przerwać, więc po anulowaniu kończy się w tle i służy następnej próbie.
     private func loadKit(onStage: @escaping StageHandler) async throws -> WhisperKit {
         if let kit { return kit }
         let folder = try await ensureModel(onStage: onStage)
         try Task.checkCancellation()
         onStage(.loadingModel)
-        let kit = try await WhisperKit(
-            WhisperKitConfig(
-                modelFolder: folder.path, tokenizerFolder: baseFolder,
-                verbose: false, logLevel: .none, load: true, download: false))
-        self.kit = kit
-        return kit
+        let task = loading ?? Task { [baseFolder] in
+            try await WhisperKit(
+                WhisperKitConfig(
+                    modelFolder: folder.path, tokenizerFolder: baseFolder,
+                    verbose: false, logLevel: .none, load: true, download: false))
+        }
+        loading = task
+        defer { loading = nil }
+        do {
+            let kit = try await task.value
+            self.kit = kit
+            return kit
+        } catch {
+            // Bez znacznika następna próba sprawdzi i uzupełni pliki modelu.
+            try? FileManager.default.removeItem(at: installedMarker)
+            throw NapisyError.modelLoad(error.localizedDescription)
+        }
     }
 
     private func ensureModel(onStage: @escaping StageHandler) async throws -> URL {
