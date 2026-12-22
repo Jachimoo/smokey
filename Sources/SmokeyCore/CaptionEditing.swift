@@ -19,7 +19,9 @@ public enum Retimer {
             let inserted = Array(tokens[newIndex..<newMatch])
             if !inserted.isEmpty {
                 if replaced.count == inserted.count {
-                    words += zip(inserted, replaced).map { CaptionWord($0, start: $1.start, end: $1.end) }
+                    words += zip(inserted, replaced).map {
+                        CaptionWord($0, start: $1.start, end: $1.end, highlight: $1.highlight)
+                    }
                 } else {
                     let nextStart = oldMatch < old.count ? old[oldMatch].start : caption.end
                     let from = replaced.first?.start ?? words.last?.end ?? caption.start
@@ -27,11 +29,14 @@ public enum Retimer {
                     if to - from >= minimumWord * Double(inserted.count) {
                         words += distribute(inserted, from: from, to: to)
                     } else if let last = words.popLast() {
-                        words += distribute([last.text] + inserted, from: last.start, to: max(to, last.end))
+                        var shared = distribute([last.text] + inserted, from: last.start, to: max(to, last.end))
+                        shared[0].highlight = last.highlight
+                        words += shared
                     } else if oldMatch < old.count {
                         // Wstawka przed pierwszym słowem, bez wolnego czasu: dzieli czas z tym słowem.
-                        let shared = distribute(
+                        var shared = distribute(
                             inserted + [tokens[newMatch]], from: min(from, old[oldMatch].start), to: old[oldMatch].end)
+                        shared[shared.count - 1].highlight = old[oldMatch].highlight
                         words += shared
                         oldIndex = oldMatch + 1
                         newIndex = newMatch + 1
@@ -42,7 +47,9 @@ public enum Retimer {
                 }
             }
             if oldMatch < old.count, newMatch < tokens.count {
-                words.append(CaptionWord(tokens[newMatch], start: old[oldMatch].start, end: old[oldMatch].end))
+                var kept = old[oldMatch]
+                kept.text = tokens[newMatch]
+                words.append(kept)
             }
             oldIndex = oldMatch + 1
             newIndex = newMatch + 1
@@ -105,11 +112,11 @@ public enum Retimer {
 
         let shift = start - caption.start
         if abs((end - caption.end) - shift) < 0.0005 {
-            result.words = caption.words.map { CaptionWord($0.text, start: $0.start + shift, end: $0.end + shift) }
+            result.words = caption.words.map { $0.timed($0.start + shift, $0.end + shift) }
             return result
         }
         let clamped = caption.words.map {
-            CaptionWord($0.text, start: min(max($0.start, start), end), end: min(max($0.end, start), end))
+            $0.timed(min(max($0.start, start), end), min(max($0.end, start), end))
         }
         let hasRoom = zip(clamped, caption.words).allSatisfy { new, old in
             new.end - new.start >= min(minimumWord, old.end - old.start)
@@ -121,13 +128,34 @@ public enum Retimer {
             let to = max(from + 0.001, caption.words.last?.end ?? caption.end)
             let scale = (end - start) / (to - from)
             result.words = caption.words.map {
-                CaptionWord($0.text, start: start + ($0.start - from) * scale, end: start + ($0.end - from) * scale)
+                $0.timed(start + ($0.start - from) * scale, start + ($0.end - from) * scale)
             }
         }
         return result
     }
 
     public static let minimumCaption = 0.1
+
+    /// Przesuwa granicę między słowem `index` a poprzednim, nie naruszając pozostałych słów.
+    public static func moveWordStart(_ caption: Caption, index: Int, to time: Double) -> Caption {
+        guard index > 0, index < caption.words.count else { return caption }
+        let previousStart = caption.highlightWindow(for: index - 1).lowerBound
+        let nextStart = caption.highlightWindow(for: index).upperBound
+        let lower = previousStart + minimumWord
+        let upper = nextStart - minimumWord
+        guard lower <= upper else { return caption }
+        let time = min(max(time, lower), upper)
+        var result = caption
+        let previousTouches = caption.words[index].start - caption.words[index - 1].end < 0.02
+        result.words[index].start = time
+        result.words[index].end = max(result.words[index].end, time + minimumWord)
+        if previousTouches || result.words[index - 1].end > time { result.words[index - 1].end = time }
+        result.words[index - 1].start = min(result.words[index - 1].start, result.words[index - 1].end)
+        if index + 1 < result.words.count {
+            result.words[index].end = min(result.words[index].end, result.words[index + 1].start)
+        }
+        return result
+    }
 }
 
 public extension Array where Element == Caption {
@@ -145,6 +173,16 @@ public extension Array where Element == Caption {
         let start = Swift.min(Swift.max(start, lower), upper - Retimer.minimumCaption)
         let end = Swift.min(Swift.max(end, start + Retimer.minimumCaption), upper)
         self[index] = Retimer.setTimes(self[index], start: start, end: end)
+    }
+
+    /// Przesuwa cały napis, zatrzymując go na sąsiadach.
+    mutating func move(at index: Int, start: Double, duration: Double) {
+        let length = self[index].end - self[index].start
+        let lower = index > 0 ? self[index - 1].end : 0
+        let upper = index + 1 < count ? self[index + 1].start : duration
+        guard upper - lower >= length else { return }
+        let start = Swift.min(Swift.max(start, lower), upper - length)
+        self[index] = Retimer.setTimes(self[index], start: start, end: start + length)
     }
 
     mutating func split(at index: Int, beforeWord word: Int) {

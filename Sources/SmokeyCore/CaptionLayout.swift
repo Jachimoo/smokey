@@ -13,6 +13,8 @@ public struct CaptionLayout {
     public let words: [Word]
     public let lineCount: Int
     public let bounds: CGRect
+    /// Prostokąty wierszy z marginesem, dla tła dopasowanego do długości każdego wiersza.
+    public let lineBounds: [CGRect]
     public let scale: CGFloat
 
     static let widthFraction: CGFloat = 0.88
@@ -32,8 +34,10 @@ public struct CaptionLayout {
         }
 
         let font = Self.font(for: style, size: size)
-        let ascent = CTFontGetAscent(font)
-        let descent = CTFontGetDescent(font)
+        // Metryki niektórych fontów (np. Rockwell) nie mieszczą kresek nad wielkimi literami.
+        let accents = CTLineGetBoundsWithOptions(Self.line("ŹŻŚĆąęy", font: font), .useGlyphPathBounds)
+        let ascent = max(CTFontGetAscent(font), accents.maxY + size * 0.04)
+        let descent = max(CTFontGetDescent(font), -accents.minY + size * 0.04)
         let lineHeight = (ascent + descent) * 1.12
         let space = max(size * 0.24, Self.width(of: " ", font: font)) + CGFloat(style.outlineWidth) * scale * 0.5
             + (style.highlight == .box ? size * 0.12 : 0)
@@ -49,12 +53,16 @@ public struct CaptionLayout {
 
         var placed: [Word] = []
         var widest: CGFloat = 0
+        var rows: [CGRect] = []
         for (row, range) in lines.enumerated() {
             let widths = measured[range].map(\.width)
             let lineWidth = widths.reduce(0, +) + space * CGFloat(max(0, widths.count - 1))
             widest = max(widest, lineWidth)
             var x = (canvas.width - lineWidth) / 2
             let bottom = centerY + blockHeight / 2 - CGFloat(row + 1) * lineHeight
+            rows.append(
+                CGRect(x: x, y: bottom, width: lineWidth, height: lineHeight)
+                    .insetBy(dx: -padding * 0.8, dy: -lineHeight * 0.02))
             let baseline = bottom + (lineHeight - ascent - descent) / 2 + descent
             for index in range {
                 let box = CGRect(x: x, y: bottom, width: measured[index].width, height: lineHeight)
@@ -64,6 +72,7 @@ public struct CaptionLayout {
             }
         }
         words = placed
+        lineBounds = rows
         bounds = CGRect(
             x: (canvas.width - widest) / 2, y: centerY - blockHeight / 2, width: widest, height: blockHeight
         ).insetBy(dx: -padding, dy: -padding * 0.6)

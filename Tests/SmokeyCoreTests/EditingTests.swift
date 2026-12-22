@@ -127,3 +127,80 @@ private func expectValid(_ caption: Caption, _ comment: Comment? = nil) {
         #expect(throws: SmokeyError.unsupportedProject(99)) { try Project.load(from: url) }
     }
 }
+
+@Suite struct WordHighlightTests {
+    private let red = WordHighlight(mode: .box, color: RGBA(1, 0, 0), isPermanent: true)
+
+    private func highlighted() -> Caption {
+        var source = caption("raz dwa trzy cztery")
+        source.words[1].highlight = red
+        return source
+    }
+
+    @Test(arguments: ["raz dwa! trzy cztery", "raz dwie trzy cztery", "nowe raz dwa trzy cztery", "raz dwa trzy"])
+    func survivesTextEdits(text: String) {
+        let edited = Retimer.retime(highlighted(), text: text)
+        #expect(edited.words.compactMap(\.highlight) == [red])
+        #expect(edited.words.first { $0.highlight != nil }!.text.hasPrefix("dw"))
+    }
+
+    @Test func survivesTimeChanges() {
+        let source = highlighted()
+        for (start, end) in [(3.0, 3 + source.end - source.start), (1, 1.4), (1.1, 4)] {
+            #expect(Retimer.setTimes(source, start: start, end: end).words[1].highlight == red)
+        }
+    }
+
+    @Test func overridesStyle() {
+        let source = highlighted()
+        let style = StylePreset.all[0].style
+        #expect(CaptionLayers.look(of: 1, in: source, style: style, activeWord: 3).mode == .box)
+        #expect(CaptionLayers.look(of: 1, in: source, style: style, activeWord: 3).color == RGBA(1, 0, 0))
+        #expect(CaptionLayers.look(of: 0, in: source, style: style, activeWord: 3).mode == .none)
+        #expect(CaptionLayers.look(of: 3, in: source, style: style, activeWord: 3).mode == style.highlight)
+    }
+
+    @Test func firstWordIsActiveFromCaptionStart() {
+        let source = Retimer.setTimes(caption("raz dwa"), start: 0.2, end: 2)
+        #expect(source.activeWordIndex(at: 0.3) == 0)
+        #expect(source.highlightWindow(for: 0).lowerBound == 0.2)
+    }
+}
+
+@Suite struct TimelineEditingTests {
+    @Test func wordBoundaryStaysBetweenNeighbours() {
+        let source = caption("raz dwa trzy")
+        for time in [-5.0, 1.2, 1.5, 1.79, 50] {
+            let moved = Retimer.moveWordStart(source, index: 1, to: time)
+            expectValid(moved, "\(time)")
+            #expect(moved.words[2] == source.words[2])
+            #expect(moved.highlightWindow(for: 0).upperBound == moved.words[1].start)
+        }
+        #expect(abs(Retimer.moveWordStart(source, index: 1, to: 1.5).words[1].start - 1.5) < 1e-9)
+        #expect(Retimer.moveWordStart(source, index: 0, to: 1.5) == source)
+    }
+
+    @Test func moveStopsAtNeighbours() {
+        var captions = [caption("raz", start: 0), caption("dwa", start: 2), caption("trzy", start: 5)]
+        let length = captions[1].end - captions[1].start
+        captions.move(at: 1, start: -4, duration: 10)
+        #expect(captions[1].start == captions[0].end)
+        captions.move(at: 1, start: 40, duration: 10)
+        #expect(abs(captions[1].end - captions[2].start) < 1e-9)
+        #expect(abs(captions[1].end - captions[1].start - length) < 1e-9)
+        captions.forEach { expectValid($0) }
+    }
+}
+
+@Suite struct StyleCodingTests {
+    @Test func readsStylesSavedBeforeNewFields() throws {
+        let data = try JSONEncoder().encode(StylePreset.all[2].style)
+        var object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        object["backgroundShape"] = nil
+        object["shadow"] = nil
+        let style = try JSONDecoder().decode(SubtitleStyle.self, from: JSONSerialization.data(withJSONObject: object))
+        #expect(style.backgroundShape == .block)
+        #expect(style.shadow == 0)
+        #expect(style.fontFamily == StylePreset.all[2].style.fontFamily)
+    }
+}

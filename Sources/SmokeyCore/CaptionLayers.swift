@@ -13,48 +13,103 @@ public enum CaptionLayers {
         root.frame = frame
 
         if style.backgroundEnabled {
-            let radius = min(18 * layout.scale, layout.bounds.height / 2)
+            let radius = min((style.backgroundShape == .lines ? 8 : 18) * layout.scale, layout.bounds.height / 2)
+            let path = CGMutablePath()
+            for rect in style.backgroundShape == .lines ? layout.lineBounds : [layout.bounds] {
+                path.addRoundedRect(in: rect, cornerWidth: radius, cornerHeight: radius)
+            }
             root.addSublayer(
-                shape(
-                    CGPath(roundedRect: layout.bounds, cornerWidth: radius, cornerHeight: radius, transform: nil),
-                    fill: style.backgroundColor.cgColor, frame: frame))
+                shape(path, fill: style.backgroundColor.cgColor, frame: frame, shadow: style.shadow * layout.scale))
         }
 
-        if style.highlight == .box {
-            for word in layout.words where word.index == activeWord {
+        let looks = caption.words.indices.map { look(of: $0, in: caption, style: style, activeWord: activeWord) }
+        for word in layout.words {
+            switch looks[word.index].mode {
+            case .box:
                 let box = word.box.insetBy(dx: -word.box.height * 0.12, dy: 0)
                 let radius = box.height * 0.18
                 root.addSublayer(
                     shape(
                         CGPath(roundedRect: box, cornerWidth: radius, cornerHeight: radius, transform: nil),
-                        fill: style.highlightColor.cgColor, frame: frame))
+                        fill: looks[word.index].color.cgColor, frame: frame))
+            case .marker:
+                root.addSublayer(
+                    shape(markerPath(word.box), fill: looks[word.index].color.cgColor, frame: frame))
+            case .none, .color, .reveal:
+                break
             }
         }
 
         let glyphs = layout.words.map { (word: $0, content: content(of: $0)) }
+        let textShadow = style.backgroundEnabled ? 0 : style.shadow * layout.scale
         if style.outlineWidth > 0 {
             let outline = CGMutablePath()
             glyphs.forEach { outline.addPath($0.content.path) }
-            let layer = shape(outline, fill: style.outlineColor.cgColor, frame: frame)
+            let layer = shape(outline, fill: style.outlineColor.cgColor, frame: frame, shadow: textShadow)
             layer.strokeColor = style.outlineColor.cgColor
             layer.lineWidth = CGFloat(style.outlineWidth) * layout.scale * 2
             layer.lineJoin = .round
             root.addSublayer(layer)
         }
         for (word, content) in glyphs {
-            let highlighted = style.highlight == .color && word.index == activeWord
-            let color = highlighted ? style.highlightColor : style.textColor
-            root.addSublayer(shape(content.path, fill: color.cgColor, frame: frame))
-            content.images.forEach(root.addSublayer)
+            let look = looks[word.index]
+            var color = look.mode == .color || look.mode == .reveal ? look.color : style.textColor
+            // Ciemniejszy, ale kryjący kolor: półprzezroczyste słowa ginęły na jasnym tle.
+            if look.isDimmed { color = RGBA(color.red * 0.62, color.green * 0.62, color.blue * 0.62, color.alpha) }
+            let group = CALayer()
+            group.frame = frame
+            group.addSublayer(
+                shape(
+                    content.path, fill: color.cgColor, frame: frame,
+                    shadow: style.outlineWidth > 0 ? 0 : textShadow))
+            content.images.forEach(group.addSublayer)
+            root.addSublayer(group)
         }
         return root
     }
 
-    private static func shape(_ path: CGPath, fill: CGColor, frame: CGRect) -> CAShapeLayer {
+    /// Wygląd słowa w danej chwili: `mode` jest inny niż `none` tylko wtedy, gdy słowo jest podświetlone.
+    static func look(
+        of index: Int, in caption: Caption, style: SubtitleStyle, activeWord: Int?
+    ) -> (mode: HighlightMode, color: RGBA, isDimmed: Bool) {
+        let own = caption.words[index].highlight
+        let isOn = index == activeWord || own?.isPermanent == true
+        let upcoming = activeWord.map { index > $0 } ?? true
+        return (
+            isOn ? own?.mode ?? style.highlight : .none,
+            own?.color ?? style.highlightColor,
+            (own?.mode ?? style.highlight) == .reveal && upcoming && !isOn
+        )
+    }
+
+    /// Lekko ukośny pas, jak pociągnięcie zakreślaczem.
+    private static func markerPath(_ box: CGRect) -> CGPath {
+        let band = CGRect(
+            x: box.minX - box.height * 0.1, y: box.minY + box.height * 0.13,
+            width: box.width + box.height * 0.2, height: box.height * 0.7)
+        let tilt = box.height * 0.05
+        let path = CGMutablePath()
+        path.addLines(between: [
+            CGPoint(x: band.minX, y: band.minY), CGPoint(x: band.maxX - tilt, y: band.minY + tilt),
+            CGPoint(x: band.maxX, y: band.maxY), CGPoint(x: band.minX + tilt, y: band.maxY - tilt),
+        ])
+        path.closeSubpath()
+        return path
+    }
+
+    private static func shape(
+        _ path: CGPath, fill: CGColor, frame: CGRect, shadow: CGFloat = 0
+    ) -> CAShapeLayer {
         let layer = CAShapeLayer()
         layer.frame = frame
         layer.path = path
         layer.fillColor = fill
+        if shadow > 0 {
+            layer.shadowColor = CGColor(gray: 0, alpha: 1)
+            layer.shadowOpacity = 0.85
+            layer.shadowRadius = 9 * shadow
+            layer.shadowOffset = CGSize(width: 0, height: -4 * shadow)
+        }
         return layer
     }
 

@@ -11,6 +11,7 @@ let usage = """
       smokey-cli export <film> <transkrypcja.json> <wynik.mp4> [preset]
       smokey-cli verify <film> <transkrypcja.json> <wynik.mp4> [preset]
       smokey-cli sample <landscape|portrait|hdr|silent> <wynik.mp4> [mowa.aiff]
+      smokey-cli style <preset> <landscape|portrait> <wynik.png>
       smokey-cli patches <hdr.mp4> <wynik.mp4>
     """
 
@@ -67,6 +68,9 @@ do {
             let (x, y) = (index * width + width / 2, source.height / 3)
             print("\(patch.name): źródło w SDR \(source.rgb(x, y)) → eksport \(result.rgb(x, y))")
         }
+    case "style" where args.count >= 4:
+        let canvas = args[2] == "portrait" ? CGSize(width: 1080, height: 1920) : CGSize(width: 1920, height: 1080)
+        try FrameCheck.save(FrameCheck.sample(style: preset(1), canvas: canvas), file(3))
     default:
         print(usage)
         exit(64)

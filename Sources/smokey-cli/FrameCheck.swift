@@ -46,6 +46,22 @@ enum FrameCheck {
         try NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: url)
     }
 
+    static func sample(style: SubtitleStyle, canvas: CGSize) -> CGImage {
+        let texts = ["Źdźbło", "trawy", "kołysze", "się", "na", "wietrze"]
+        let words = texts.enumerated().map { CaptionWord($1, start: Double($0), end: Double($0 + 1)) }
+        let context = CGContext(
+            data: nil, width: Int(canvas.width), height: Int(canvas.height), bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        let gradient = CGGradient(
+            colorsSpace: nil, colors: [CGColor(red: 0.1, green: 0.16, blue: 0.2, alpha: 1), CGColor(red: 0.85, green: 0.78, blue: 0.66, alpha: 1)] as CFArray,
+            locations: nil)!
+        context.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: canvas.width, y: 0), options: [])
+        CaptionLayers.layer(
+            for: Caption(start: 0, end: 6, words: words), style: style, canvas: canvas, activeWord: 2
+        ).render(in: context)
+        return context.makeImage()!
+    }
+
     /// Porównuje klatkę eksportu z klatką źródła, na którą nałożono warstwę z podglądu.
     static func verify(
         source: URL, output: URL, captions: [Caption], style: SubtitleStyle, prefix: URL
