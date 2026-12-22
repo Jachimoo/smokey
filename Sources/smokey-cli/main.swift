@@ -60,10 +60,12 @@ do {
         if let audio { seconds = try await AVURLAsset(url: audio).load(.duration).seconds }
         try await SampleVideo.write(kind: kind, audio: audio, to: file(2), seconds: seconds)
     case "patches" where args.count >= 3:
-        let frame = Bitmap(try await FrameCheck.image(file(2), at: 0.1))
-        let width = frame.width / SampleVideo.hdrPatches.count
+        let source = Bitmap(try await FrameCheck.image(file(1), at: 0.1))
+        let result = Bitmap(try await FrameCheck.image(file(2), at: 0.1))
+        let width = source.width / SampleVideo.hdrPatches.count
         for (index, patch) in SampleVideo.hdrPatches.enumerated() {
-            print("\(patch.name): \(frame.rgb(index * width + width / 2, frame.height / 3))")
+            let (x, y) = (index * width + width / 2, source.height / 3)
+            print("\(patch.name): źródło w SDR \(source.rgb(x, y)) → eksport \(result.rgb(x, y))")
         }
     default:
         print(usage)

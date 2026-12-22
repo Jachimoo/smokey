@@ -50,7 +50,7 @@ final class PreviewNSView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         overlay.sublayers = caption.map {
-            [CaptionLayers.layer(for: $0, style: style, canvas: canvas, timing: .still(activeWord: activeWord))]
+            [CaptionLayers.layer(for: $0, style: style, canvas: canvas, activeWord: activeWord)]
         }
         CATransaction.commit()
         if resized { needsLayout = true }

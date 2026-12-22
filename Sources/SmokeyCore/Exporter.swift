@@ -1,5 +1,4 @@
 import AVFoundation
-import QuartzCore
 
 public enum Exporter {
     public static func export(
@@ -19,17 +18,6 @@ public enum Exporter {
 
         let size = info.displaySize
         let composition = info.composition(track: videoTrack)
-        let frame = CGRect(origin: .zero, size: size)
-        let parent = CALayer()
-        let videoLayer = CALayer()
-        parent.frame = frame
-        videoLayer.frame = frame
-        parent.addSublayer(videoLayer)
-        parent.addSublayer(CaptionLayers.timeline(captions: captions, style: style, canvas: size))
-        composition.animationTool = AVVideoCompositionCoreAnimationTool(
-            postProcessingAsVideoLayer: videoLayer, in: parent)
-        CATransaction.flush()
-
         let temporary = FileManager.default.temporaryDirectory.appending(path: "smokey-\(UUID().uuidString).mp4")
         defer { try? FileManager.default.removeItem(at: temporary) }
 
@@ -46,8 +34,9 @@ public enum Exporter {
         let videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: videoSettings(info))
         videoInput.expectsMediaDataInRealTime = false
         videoInput.mediaTimeScale = try await videoTrack.load(.naturalTimeScale)
+        let burner = CaptionBurner(captions: captions, style: style, canvas: size, input: videoInput)
         writer.add(videoInput)
-        var pipes = [Pipe(output: videoOutput, input: videoInput, label: "video")]
+        var pipes = [Pipe(output: videoOutput, input: videoInput, label: "video", append: burner.append)]
 
         if let audioTrack {
             let pipe = audioPipe(track: audioTrack, format: audioFormat, writer: writer)
@@ -87,7 +76,7 @@ public enum Exporter {
             writer.cancelWriting()
             throw CancellationError()
         }
-        if reader.status == .failed || writer.status == .failed {
+        if job.hasFailed || reader.status == .failed || writer.status == .failed {
             reader.cancelReading()
             let error = reader.error ?? writer.error
             if writer.status == .writing { writer.cancelWriting() }
@@ -164,6 +153,7 @@ private final class Job: @unchecked Sendable {
     let writer: AVAssetWriter
     private let lock = NSLock()
     private var cancelled = false
+    private var failed = false
 
     init(reader: AVAssetReader, writer: AVAssetWriter) {
         self.reader = reader
@@ -172,17 +162,24 @@ private final class Job: @unchecked Sendable {
 
     var isCancelled: Bool { lock.withLock { cancelled } }
     func cancel() { lock.withLock { cancelled = true } }
+    var hasFailed: Bool { lock.withLock { failed } }
+    func fail() { lock.withLock { failed = true } }
 }
 
 private final class Pipe: @unchecked Sendable {
     let output: AVAssetReaderOutput
     let input: AVAssetWriterInput
     private let queue: DispatchQueue
+    private let append: (CMSampleBuffer) -> Bool
     private var finished = false
 
-    init(output: AVAssetReaderOutput, input: AVAssetWriterInput, label: String) {
+    init(
+        output: AVAssetReaderOutput, input: AVAssetWriterInput, label: String,
+        append: ((CMSampleBuffer) -> Bool)? = nil
+    ) {
         self.output = output
         self.input = input
+        self.append = append ?? input.append
         queue = DispatchQueue(label: "smokey.export.\(label)", qos: .userInitiated)
     }
 
@@ -190,12 +187,16 @@ private final class Pipe: @unchecked Sendable {
         await withCheckedContinuation { continuation in
             input.requestMediaDataWhenReady(on: queue) { [self] in
                 while !finished, input.isReadyForMoreMediaData {
-                    guard !job.isCancelled, let buffer = output.copyNextSampleBuffer() else {
-                        finish(continuation)
-                        return
+                    let appended = autoreleasepool {
+                        guard !job.isCancelled, let buffer = output.copyNextSampleBuffer() else { return false }
+                        onSample(CMSampleBufferGetPresentationTimeStamp(buffer).seconds)
+                        guard append(buffer) else {
+                            job.fail()
+                            return false
+                        }
+                        return true
                     }
-                    onSample(CMSampleBufferGetPresentationTimeStamp(buffer).seconds)
-                    if !input.append(buffer) {
+                    guard appended else {
                         finish(continuation)
                         return
                     }
@@ -209,7 +210,7 @@ private final class Pipe: @unchecked Sendable {
     private func watch(job: Job, continuation: CheckedContinuation<Void, Never>) {
         queue.asyncAfter(deadline: .now() + 0.25) { [self] in
             guard !finished else { return }
-            if job.isCancelled || job.reader.status == .failed || job.writer.status == .failed {
+            if job.isCancelled || job.hasFailed || job.reader.status == .failed || job.writer.status == .failed {
                 finish(continuation)
             } else {
                 watch(job: job, continuation: continuation)

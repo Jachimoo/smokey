@@ -129,7 +129,7 @@ private struct PresetSample: NSViewRepresentable {
             // Skala layoutu zależy od krótszego boku, a miniatura ma pokazać font w naturalnej proporcji.
             sample.fontSize *= 1080 / canvas.height
             sample.outlineWidth *= 1080 / canvas.height
-            let content = CaptionLayers.layer(for: caption, style: sample, canvas: canvas, timing: .still(activeWord: 1))
+            let content = CaptionLayers.layer(for: caption, style: sample, canvas: canvas, activeWord: 1)
             content.anchorPoint = .zero
             content.position = .zero
             content.setAffineTransform(CGAffineTransform(scaleX: 1 / zoom, y: 1 / zoom))

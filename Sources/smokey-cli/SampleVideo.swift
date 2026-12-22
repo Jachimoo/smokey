@@ -36,7 +36,7 @@ enum SampleVideo {
             assetWriterInput: input,
             sourcePixelBufferAttributes: [
                 kCVPixelBufferPixelFormatTypeKey as String: hdr
-                    ? kCVPixelFormatType_64RGBAHalf : kCVPixelFormatType_32BGRA,
+                    ? kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange : kCVPixelFormatType_32BGRA,
                 kCVPixelBufferWidthKey as String: coded.width, kCVPixelBufferHeightKey as String: coded.height,
                 kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any](),
             ])
@@ -110,15 +110,7 @@ enum SampleVideo {
             CVBufferSetAttachment(buffer, kCVImageBufferColorPrimariesKey, kCVImageBufferColorPrimaries_ITU_R_2020, .shouldPropagate)
             CVBufferSetAttachment(buffer, kCVImageBufferTransferFunctionKey, kCVImageBufferTransferFunction_ITU_R_2100_HLG, .shouldPropagate)
             CVBufferSetAttachment(buffer, kCVImageBufferYCbCrMatrixKey, kCVImageBufferYCbCrMatrix_ITU_R_2020, .shouldPropagate)
-            let width = Int(size.width) / hdrPatches.count
-            for y in 0..<Int(size.height) {
-                let row = base.advanced(by: y * stride).assumingMemoryBound(to: Float16.self)
-                for x in 0..<Int(size.width) {
-                    let rgb = hdrPatches[min(x / width, hdrPatches.count - 1)].rgb
-                    for channel in 0..<3 { row[x * 4 + channel] = Float16(rgb[channel]) }
-                    row[x * 4 + 3] = 1
-                }
-            }
+            fillHLGPatches(buffer)
             return buffer
         }
 
@@ -149,5 +141,32 @@ enum SampleVideo {
         context.textPosition = CGPoint(x: 200, y: canvas.height - 130)
         CTLineDraw(label, context)
         return buffer
+    }
+
+    /// Sygnał HLG zapisany wprost jako 10-bitowe YCbCr BT.2020, bez konwersji po drodze.
+    private static func fillHLGPatches(_ buffer: CVPixelBuffer) {
+        let codes = hdrPatches.map { patch -> (y: UInt16, cb: UInt16, cr: UInt16) in
+            let (r, g, b) = (patch.rgb[0], patch.rgb[1], patch.rgb[2])
+            let y = 0.2627 * r + 0.6780 * g + 0.0593 * b
+            let code = { (value: Float) in UInt16(value.rounded()) << 6 }
+            return (code(64 + 876 * y), code(512 + 896 * (b - y) / 1.8814), code(512 + 896 * (r - y) / 1.4746))
+        }
+        for plane in 0..<2 {
+            let base = CVPixelBufferGetBaseAddressOfPlane(buffer, plane)!
+            let stride = CVPixelBufferGetBytesPerRowOfPlane(buffer, plane)
+            let columns = CVPixelBufferGetWidthOfPlane(buffer, plane)
+            for y in 0..<CVPixelBufferGetHeightOfPlane(buffer, plane) {
+                let row = base.advanced(by: y * stride).assumingMemoryBound(to: UInt16.self)
+                for x in 0..<columns {
+                    let code = codes[min(x * codes.count / columns, codes.count - 1)]
+                    if plane == 0 {
+                        row[x] = code.y
+                    } else {
+                        row[2 * x] = code.cb
+                        row[2 * x + 1] = code.cr
+                    }
+                }
+            }
+        }
     }
 }

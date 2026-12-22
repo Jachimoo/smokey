@@ -72,7 +72,7 @@ enum FrameCheck {
             let before = Bitmap(try await image(source, at: time))
             let after = Bitmap(frame)
             let layer = CaptionLayers.layer(
-                for: caption, style: style, canvas: size, timing: .still(activeWord: caption.activeWordIndex(at: time)))
+                for: caption, style: style, canvas: size, activeWord: caption.activeWordIndex(at: time))
             let overlay = Bitmap(width: before.width, height: before.height) { layer.render(in: $0) }
             try save(frame, prefix.appendingPathExtension("\(number).png"))
 

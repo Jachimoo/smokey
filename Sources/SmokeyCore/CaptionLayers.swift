@@ -1,29 +1,11 @@
-import AVFoundation
 import AppKit
 import CoreText
 import QuartzCore
 
-/// Buduje warstwy Core Animation. Podgląd i eksport różnią się tylko źródłem czasu.
+/// Buduje warstwy Core Animation wspólne dla podglądu i eksportu.
 public enum CaptionLayers {
-    public enum Timing {
-        case still(activeWord: Int?)
-        case timeline
-    }
-
-    public static func timeline(captions: [Caption], style: SubtitleStyle, canvas: CGSize) -> CALayer {
-        let root = CALayer()
-        root.frame = CGRect(origin: .zero, size: canvas)
-        for caption in captions where caption.end > caption.start && !caption.words.isEmpty {
-            let layer = layer(for: caption, style: style, canvas: canvas, timing: .timeline)
-            layer.opacity = 0
-            layer.add(window(caption.start...caption.end, keyPath: "opacity", value: 1), forKey: "visible")
-            root.addSublayer(layer)
-        }
-        return root
-    }
-
     public static func layer(
-        for caption: Caption, style: SubtitleStyle, canvas: CGSize, timing: Timing
+        for caption: Caption, style: SubtitleStyle, canvas: CGSize, activeWord: Int?
     ) -> CALayer {
         let layout = CaptionLayout(words: caption.words, style: style, canvas: canvas)
         let frame = CGRect(origin: .zero, size: canvas)
@@ -39,15 +21,13 @@ public enum CaptionLayers {
         }
 
         if style.highlight == .box {
-            for word in layout.words {
+            for word in layout.words where word.index == activeWord {
                 let box = word.box.insetBy(dx: -word.box.height * 0.12, dy: 0)
                 let radius = box.height * 0.18
-                let layer = shape(
-                    CGPath(roundedRect: box, cornerWidth: radius, cornerHeight: radius, transform: nil),
-                    fill: style.highlightColor.cgColor, frame: frame)
-                layer.opacity = 0
-                activate(layer, "opacity", Float(1), word.index, caption, timing)
-                root.addSublayer(layer)
+                root.addSublayer(
+                    shape(
+                        CGPath(roundedRect: box, cornerWidth: radius, cornerHeight: radius, transform: nil),
+                        fill: style.highlightColor.cgColor, frame: frame))
             }
         }
 
@@ -62,11 +42,9 @@ public enum CaptionLayers {
             root.addSublayer(layer)
         }
         for (word, content) in glyphs {
-            let layer = shape(content.path, fill: style.textColor.cgColor, frame: frame)
-            if style.highlight == .color {
-                activate(layer, "fillColor", style.highlightColor.cgColor, word.index, caption, timing)
-            }
-            root.addSublayer(layer)
+            let highlighted = style.highlight == .color && word.index == activeWord
+            let color = highlighted ? style.highlightColor : style.textColor
+            root.addSublayer(shape(content.path, fill: color.cgColor, frame: frame))
             content.images.forEach(root.addSublayer)
         }
         return root
@@ -78,30 +56,6 @@ public enum CaptionLayers {
         layer.path = path
         layer.fillColor = fill
         return layer
-    }
-
-    private static func activate(
-        _ layer: CALayer, _ keyPath: String, _ value: Any, _ index: Int, _ caption: Caption, _ timing: Timing
-    ) {
-        switch timing {
-        case .still(let active):
-            if active == index { layer.setValue(value, forKeyPath: keyPath) }
-        case .timeline:
-            let range = caption.highlightWindow(for: index)
-            guard range.upperBound > range.lowerBound else { return }
-            layer.add(window(range, keyPath: keyPath, value: value), forKey: keyPath)
-        }
-    }
-
-    private static func window(_ range: ClosedRange<Double>, keyPath: String, value: Any) -> CAAnimation {
-        let animation = CABasicAnimation(keyPath: keyPath)
-        animation.fromValue = value
-        animation.toValue = value
-        // beginTime równe 0 oznacza dla Core Animation „teraz”, a nie początek filmu.
-        animation.beginTime = range.lowerBound > 0 ? range.lowerBound : AVCoreAnimationBeginTimeAtZero
-        animation.duration = range.upperBound - range.lowerBound
-        animation.isRemovedOnCompletion = false
-        return animation
     }
 
     private static func content(of word: CaptionLayout.Word) -> (path: CGPath, images: [CALayer]) {
