@@ -1,5 +1,5 @@
 import AppKit
-import NapisyCore
+import SmokeyCore
 import SwiftUI
 
 struct StyleInspector: View {

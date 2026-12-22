@@ -10,9 +10,9 @@ public enum AudioExtractor {
         do {
             track = try await asset.loadTracks(withMediaType: .audio).first
         } catch {
-            throw NapisyError.unreadableFile(url.lastPathComponent)
+            throw SmokeyError.unreadableFile(url.lastPathComponent)
         }
-        guard let track else { throw NapisyError.noAudioTrack }
+        guard let track else { throw SmokeyError.noAudioTrack }
 
         let reader = try AVAssetReader(asset: asset)
         let output = AVAssetReaderTrackOutput(
@@ -29,7 +29,7 @@ public enum AudioExtractor {
         output.alwaysCopiesSampleData = false
         reader.add(output)
         guard reader.startReading() else {
-            throw reader.error ?? NapisyError.unreadableFile(url.lastPathComponent)
+            throw reader.error ?? SmokeyError.unreadableFile(url.lastPathComponent)
         }
 
         var samples: [Float] = []
@@ -49,9 +49,9 @@ public enum AudioExtractor {
             samples.append(contentsOf: chunk)
         }
         if reader.status == .failed {
-            throw reader.error ?? NapisyError.unreadableFile(url.lastPathComponent)
+            throw reader.error ?? SmokeyError.unreadableFile(url.lastPathComponent)
         }
-        guard !samples.isEmpty else { throw NapisyError.noAudioTrack }
+        guard !samples.isEmpty else { throw SmokeyError.noAudioTrack }
         return samples
     }
 }

@@ -1,4 +1,4 @@
-import NapisyCore
+import SmokeyCore
 import SwiftUI
 
 struct ContentView: View {
@@ -18,7 +18,7 @@ struct ContentView: View {
             isTargeted = $0
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { StatusBar() }
-        .navigationTitle(model.videoURL?.lastPathComponent ?? "Napisy")
+        .navigationTitle(model.videoURL?.lastPathComponent ?? "smokey")
         .toolbar { ToolbarView() }
         .alert(
             "Coś poszło nie tak",

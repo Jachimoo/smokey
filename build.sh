@@ -1,24 +1,24 @@
 #!/bin/bash
-# Buduje dist/Napisy.app z podpisem lokalnym (ad hoc).
+# Buduje dist/smokey.app z podpisem lokalnym (ad hoc).
 set -euo pipefail
 cd "$(dirname "$0")"
 source scripts/toolchain.sh
 
 if [[ $HAS_XCODE == 1 ]]; then
   echo "Buduję przez xcodebuild…"
-  xcodebuild -scheme Napisy -configuration Release -destination 'platform=macOS,arch=arm64' \
+  xcodebuild -scheme smokey -configuration Release -destination 'platform=macOS,arch=arm64' \
     -derivedDataPath build/DerivedData -skipMacroValidation -quiet CODE_SIGN_IDENTITY=- build
   products=build/DerivedData/Build/Products/Release
 else
   echo "Brak Xcode, buduję przez swift build…"
-  swift build -c release --product Napisy ${SWIFT_FLAGS[@]+"${SWIFT_FLAGS[@]}"}
+  swift build -c release --product smokey ${SWIFT_FLAGS[@]+"${SWIFT_FLAGS[@]}"}
   products=$(swift build -c release --show-bin-path ${SWIFT_FLAGS[@]+"${SWIFT_FLAGS[@]}"})
 fi
 
-app=dist/Napisy.app
+app=dist/smokey.app
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" build/AppIcon.iconset
-cp "$products/Napisy" "$app/Contents/MacOS/Napisy"
+cp "$products/smokey" "$app/Contents/MacOS/smokey"
 cp Support/Info.plist "$app/Contents/Info.plist"
 for bundle in "$products"/*.bundle; do
   [[ -d "$bundle" ]] && cp -R "$bundle" "$app/Contents/Resources/"

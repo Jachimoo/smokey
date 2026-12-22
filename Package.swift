@@ -6,16 +6,16 @@ let package = Package(
     defaultLocalization: "pl",
     platforms: [.macOS(.v14)],
     products: [
-        .executable(name: "Napisy", targets: ["Napisy"]),
-        .executable(name: "napisy-cli", targets: ["napisy-cli"]),
+        .executable(name: "smokey", targets: ["smokey"]),
+        .executable(name: "smokey-cli", targets: ["smokey-cli"]),
     ],
     dependencies: [
         .package(url: "https://github.com/argmaxinc/WhisperKit.git", exact: "1.2.0"),
     ],
     targets: [
-        .target(name: "NapisyCore", dependencies: [.product(name: "WhisperKit", package: "WhisperKit")]),
-        .executableTarget(name: "Napisy", dependencies: ["NapisyCore"]),
-        .executableTarget(name: "napisy-cli", dependencies: ["NapisyCore"]),
-        .testTarget(name: "NapisyCoreTests", dependencies: ["NapisyCore"]),
+        .target(name: "SmokeyCore", dependencies: [.product(name: "WhisperKit", package: "WhisperKit")]),
+        .executableTarget(name: "smokey", dependencies: ["SmokeyCore"]),
+        .executableTarget(name: "smokey-cli", dependencies: ["SmokeyCore"]),
+        .testTarget(name: "SmokeyCoreTests", dependencies: ["SmokeyCore"]),
     ]
 )

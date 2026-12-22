@@ -19,6 +19,11 @@ public enum TranscriptionStage: Sendable, Equatable {
     case transcribing(Double)
 }
 
+/// WhisperKit nie deklaruje Sendable; dostęp do instancji porządkuje aktor Transcriber.
+private struct KitBox: @unchecked Sendable {
+    let kit: WhisperKit
+}
+
 public actor Transcriber {
     public typealias StageHandler = @Sendable (TranscriptionStage) -> Void
 
@@ -27,11 +32,11 @@ public actor Transcriber {
     static let approximateModelBytes = 1_638_500_000.0
 
     private var kit: WhisperKit?
-    private var loading: Task<WhisperKit, Error>?
+    private var loading: Task<KitBox, Error>?
     private let baseFolder: URL
 
     public static var defaultModelFolder: URL {
-        URL.applicationSupportDirectory.appending(path: "Napisy/Models", directoryHint: .isDirectory)
+        URL.applicationSupportDirectory.appending(path: "smokey/Models", directoryHint: .isDirectory)
     }
 
     public init(modelFolder: URL = Transcriber.defaultModelFolder) {
@@ -60,9 +65,10 @@ public actor Transcriber {
         onStage(.transcribing(0))
         let options = DecodingOptions(
             task: .transcribe, language: resolvedLanguage, skipSpecialTokens: true, wordTimestamps: true)
+        let box = KitBox(kit: kit)
         let poll = Task {
             while !Task.isCancelled {
-                onStage(.transcribing(min(1, max(0, kit.progress.fractionCompleted))))
+                onStage(.transcribing(min(1, max(0, box.kit.progress.fractionCompleted))))
                 try? await Task.sleep(for: .milliseconds(200))
             }
         }
@@ -75,7 +81,7 @@ public actor Transcriber {
         let duration = Double(samples.count) / Double(WhisperKit.sampleRate)
         let words = Self.assemble(
             timings.map { ($0.word, Double($0.start), Double($0.end)) }, duration: duration)
-        guard !words.isEmpty else { throw NapisyError.noSpeech }
+        guard !words.isEmpty else { throw SmokeyError.noSpeech }
         return Transcript(language: resolvedLanguage ?? results.first?.language ?? "pl", words: words)
     }
 
@@ -106,21 +112,22 @@ public actor Transcriber {
         try Task.checkCancellation()
         onStage(.loadingModel)
         let task = loading ?? Task { [baseFolder] in
-            try await WhisperKit(
-                WhisperKitConfig(
-                    modelFolder: folder.path, tokenizerFolder: baseFolder,
-                    verbose: false, logLevel: .none, load: true, download: false))
+            KitBox(
+                kit: try await WhisperKit(
+                    WhisperKitConfig(
+                        modelFolder: folder.path, tokenizerFolder: baseFolder,
+                        verbose: false, logLevel: .none, load: true, download: false)))
         }
         loading = task
         defer { loading = nil }
         do {
-            let kit = try await task.value
+            let kit = try await task.value.kit
             self.kit = kit
             return kit
         } catch {
             // Bez znacznika następna próba sprawdzi i uzupełni pliki modelu.
             try? FileManager.default.removeItem(at: installedMarker)
-            throw NapisyError.modelLoad(error.localizedDescription)
+            throw SmokeyError.modelLoad(error.localizedDescription)
         }
     }
 
@@ -150,7 +157,7 @@ public actor Transcriber {
             return folder
         } catch {
             if Task.isCancelled || error is CancellationError { throw CancellationError() }
-            throw NapisyError.modelDownload(error.localizedDescription)
+            throw SmokeyError.modelDownload(error.localizedDescription)
         }
     }
 

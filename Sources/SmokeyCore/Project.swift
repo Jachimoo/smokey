@@ -36,7 +36,7 @@ public struct Project: Codable, Equatable, Sendable {
         struct Header: Decodable { var version: Int }
         let data = try Data(contentsOf: url)
         let version = try JSONDecoder().decode(Header.self, from: data).version
-        guard version <= currentVersion else { throw NapisyError.unsupportedProject(version) }
+        guard version <= currentVersion else { throw SmokeyError.unsupportedProject(version) }
         return try JSONDecoder().decode(Project.self, from: data)
     }
 

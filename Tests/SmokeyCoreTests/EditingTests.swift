@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-@testable import NapisyCore
+@testable import SmokeyCore
 
 private func caption(_ text: String, start: Double = 1) -> Caption {
     let words = timed(text, start: start)
@@ -124,6 +124,6 @@ private func expectValid(_ caption: Caption, _ comment: Comment? = nil) {
         let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: url) }
         try Data(#"{"version": 99}"#.utf8).write(to: url)
-        #expect(throws: NapisyError.unsupportedProject(99)) { try Project.load(from: url) }
+        #expect(throws: SmokeyError.unsupportedProject(99)) { try Project.load(from: url) }
     }
 }

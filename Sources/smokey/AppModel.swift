@@ -1,6 +1,6 @@
 import AVFoundation
 import AppKit
-import NapisyCore
+import SmokeyCore
 import Observation
 import UniformTypeIdentifiers
 
@@ -134,7 +134,7 @@ final class AppModel {
         guard let type = UTType(filenameExtension: url.pathExtension),
             type == .json || Self.videoTypes.contains(where: type.conforms)
         else {
-            errorMessage = NapisyError.unreadableFile(url.lastPathComponent).localizedDescription
+            errorMessage = SmokeyError.unreadableFile(url.lastPathComponent).localizedDescription
             return
         }
         guard confirmDiscard() else { return }
@@ -152,7 +152,7 @@ final class AppModel {
             panel.allowedContentTypes = Self.videoTypes
             panel.message = "Nie znaleziono filmu „\(URL(filePath: project.videoPath).lastPathComponent)”. Wskaż jego nowe położenie."
             if panel.runModal() == .OK, let video = panel.url { load(video: video, project: project, projectURL: url) }
-        } catch let error as NapisyError {
+        } catch let error as SmokeyError {
             errorMessage = error.localizedDescription
         } catch {
             errorMessage = "Plik „\(url.lastPathComponent)” nie jest poprawnym projektem."
@@ -164,7 +164,7 @@ final class AppModel {
             let info = try await VideoInfo.load(url)
             let asset = AVURLAsset(url: url)
             guard let track = try await asset.loadTracks(withMediaType: .video).first else {
-                throw NapisyError.noVideoTrack
+                throw SmokeyError.noVideoTrack
             }
             try Task.checkCancellation()
             let item = AVPlayerItem(asset: asset)

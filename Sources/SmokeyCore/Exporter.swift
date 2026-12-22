@@ -7,12 +7,12 @@ public enum Exporter {
         onProgress: @escaping @Sendable (Double) -> Void
     ) async throws {
         guard url.resolvingSymlinksInPath().standardizedFileURL != destination.resolvingSymlinksInPath().standardizedFileURL
-        else { throw NapisyError.sameFile }
+        else { throw SmokeyError.sameFile }
 
         let info = try await VideoInfo.load(url)
         let asset = AVURLAsset(url: url)
         guard let videoTrack = try await asset.loadTracks(withMediaType: .video).first else {
-            throw NapisyError.noVideoTrack
+            throw SmokeyError.noVideoTrack
         }
         let audioTrack = try await asset.loadTracks(withMediaType: .audio).first
         let audioFormat = try await audioTrack?.load(.formatDescriptions).first
@@ -30,7 +30,7 @@ public enum Exporter {
             postProcessingAsVideoLayer: videoLayer, in: parent)
         CATransaction.flush()
 
-        let temporary = FileManager.default.temporaryDirectory.appending(path: "napisy-\(UUID().uuidString).mp4")
+        let temporary = FileManager.default.temporaryDirectory.appending(path: "smokey-\(UUID().uuidString).mp4")
         defer { try? FileManager.default.removeItem(at: temporary) }
 
         let reader = try AVAssetReader(asset: asset)
@@ -52,7 +52,7 @@ public enum Exporter {
         if let audioTrack {
             let pipe = audioPipe(track: audioTrack, format: audioFormat, writer: writer)
             guard reader.canAdd(pipe.output), writer.canAdd(pipe.input) else {
-                throw NapisyError.exportFailed("nieobsługiwany format dźwięku")
+                throw SmokeyError.exportFailed("nieobsługiwany format dźwięku")
             }
             reader.add(pipe.output)
             writer.add(pipe.input)
@@ -104,7 +104,7 @@ public enum Exporter {
         onProgress(1)
     }
 
-    private static func failure(_ error: Error?) -> NapisyError {
+    private static func failure(_ error: Error?) -> SmokeyError {
         .exportFailed(error?.localizedDescription ?? "nieznany błąd")
     }
 
@@ -183,7 +183,7 @@ private final class Pipe: @unchecked Sendable {
     init(output: AVAssetReaderOutput, input: AVAssetWriterInput, label: String) {
         self.output = output
         self.input = input
-        queue = DispatchQueue(label: "napisy.export.\(label)", qos: .userInitiated)
+        queue = DispatchQueue(label: "smokey.export.\(label)", qos: .userInitiated)
     }
 
     func run(job: Job, onSample: @escaping @Sendable (Double) -> Void) async {

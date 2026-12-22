@@ -1,4 +1,4 @@
-import NapisyCore
+import SmokeyCore
 import SwiftUI
 
 struct CaptionListView: View {

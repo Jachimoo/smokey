@@ -4,10 +4,10 @@
 <dict>
 	<key>CFBundleDevelopmentRegion</key><string>pl</string>
 	<key>CFBundleLocalizations</key><array><string>pl</string></array>
-	<key>CFBundleExecutable</key><string>Napisy</string>
-	<key>CFBundleIdentifier</key><string>local.smokey.napisy</string>
-	<key>CFBundleName</key><string>Napisy</string>
-	<key>CFBundleDisplayName</key><string>Napisy</string>
+	<key>CFBundleExecutable</key><string>smokey</string>
+	<key>CFBundleIdentifier</key><string>local.smokey.app</string>
+	<key>CFBundleName</key><string>smokey</string>
+	<key>CFBundleDisplayName</key><string>smokey</string>
 	<key>CFBundleIconFile</key><string>AppIcon</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
 	<key>CFBundleShortVersionString</key><string>1.0</string>

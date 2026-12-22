@@ -1,6 +1,6 @@
 import Foundation
 
-public enum NapisyError: LocalizedError, Equatable {
+public enum SmokeyError: LocalizedError, Equatable {
     case noAudioTrack
     case noVideoTrack
     case noSpeech

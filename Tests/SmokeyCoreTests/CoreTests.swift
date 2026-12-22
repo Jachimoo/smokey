@@ -2,7 +2,7 @@ import CoreText
 import Foundation
 import Testing
 
-@testable import NapisyCore
+@testable import SmokeyCore
 
 func timed(_ text: String, start: Double = 0, step: Double = 0.4) -> [CaptionWord] {
     text.split(separator: " ").enumerated().map { index, word in

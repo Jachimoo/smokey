@@ -1,7 +1,7 @@
 import AVFoundation
 import VideoToolbox
 import CoreText
-import NapisyCore
+import SmokeyCore
 
 enum SampleKind: String {
     case landscape, portrait, hdr, silent
@@ -100,7 +100,7 @@ enum SampleVideo {
     private static func makeFrame(kind: SampleKind, size: CGSize, pool: CVPixelBufferPool) throws -> CVPixelBuffer {
         var buffer: CVPixelBuffer?
         CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
-        guard let buffer else { throw NapisyError.exportFailed("brak bufora") }
+        guard let buffer else { throw SmokeyError.exportFailed("brak bufora") }
         CVPixelBufferLockBaseAddress(buffer, [])
         defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
         let base = CVPixelBufferGetBaseAddress(buffer)!

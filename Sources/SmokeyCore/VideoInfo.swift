@@ -35,9 +35,9 @@ public struct VideoInfo: Sendable {
             hasAudio = try await !asset.loadTracks(withMediaType: .audio).isEmpty
             duration = try await asset.load(.duration)
         } catch {
-            throw NapisyError.unreadableFile(url.lastPathComponent)
+            throw SmokeyError.unreadableFile(url.lastPathComponent)
         }
-        guard let track = videoTracks.first else { throw NapisyError.noVideoTrack }
+        guard let track = videoTracks.first else { throw SmokeyError.noVideoTrack }
         let (size, transform, rate, dataRate, formats) = try await track.load(
             .naturalSize, .preferredTransform, .nominalFrameRate, .estimatedDataRate, .formatDescriptions)
         let transfer = formats.first.flatMap {

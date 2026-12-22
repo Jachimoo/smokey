@@ -1,17 +1,17 @@
 import AVFoundation
 import Foundation
-import NapisyCore
+import SmokeyCore
 
 setvbuf(stdout, nil, _IOLBF, 0)
 let args = Array(CommandLine.arguments.dropFirst())
 
 let usage = """
     użycie:
-      napisy-cli transcribe <film> <transkrypcja.json> [auto]
-      napisy-cli export <film> <transkrypcja.json> <wynik.mp4> [preset]
-      napisy-cli verify <film> <transkrypcja.json> <wynik.mp4> [preset]
-      napisy-cli sample <landscape|portrait|hdr|silent> <wynik.mp4> [mowa.aiff]
-      napisy-cli patches <hdr.mp4> <wynik.mp4>
+      smokey-cli transcribe <film> <transkrypcja.json> [auto]
+      smokey-cli export <film> <transkrypcja.json> <wynik.mp4> [preset]
+      smokey-cli verify <film> <transkrypcja.json> <wynik.mp4> [preset]
+      smokey-cli sample <landscape|portrait|hdr|silent> <wynik.mp4> [mowa.aiff]
+      smokey-cli patches <hdr.mp4> <wynik.mp4>
     """
 
 func file(_ index: Int) -> URL { URL(filePath: args[index]) }

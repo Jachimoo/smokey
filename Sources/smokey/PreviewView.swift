@@ -1,5 +1,5 @@
 import AVFoundation
-import NapisyCore
+import SmokeyCore
 import SwiftUI
 
 struct PreviewView: NSViewRepresentable {

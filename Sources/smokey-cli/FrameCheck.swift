@@ -1,6 +1,6 @@
 import AVFoundation
 import AppKit
-import NapisyCore
+import SmokeyCore
 
 struct Bitmap {
     let width: Int

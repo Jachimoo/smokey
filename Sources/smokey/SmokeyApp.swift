@@ -1,13 +1,13 @@
-import NapisyCore
+import SmokeyCore
 import SwiftUI
 
 @main
-struct NapisyApp: App {
+struct SmokeyApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var model = AppModel.shared
 
     var body: some Scene {
-        Window("Napisy", id: "main") {
+        Window("smokey", id: "main") {
             ContentView()
                 .environment(model)
                 .frame(minWidth: 1040, minHeight: 620)
