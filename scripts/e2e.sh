@@ -15,9 +15,9 @@ mkdir -p "$out"
 say -v "$voice" -o "$out/mowa.aiff" "Cześć, sprawdzamy polskie napisy. Żółta łódź płynie szybciej niż świerszcz. [[slnc 1500]] To już koniec, dziękuję za uwagę."
 
 export_and_verify() {
-  local kind=$1 file=$2 style=$3 result="$out/$1 – wyjście.mp4"
-  "$cli" export "$file" "$out/$kind.json" "$result" "$style"
-  "$cli" verify "$file" "$out/$kind.json" "$result" "$style"
+  local kind=$1 file=$2 style=$3 first=$4 result="$out/$1 – wyjście.mp4"
+  "$cli" export "$file" "$out/$kind.json" "$result" "$style" "$first"
+  "$cli" verify "$file" "$out/$kind.json" "$result" "$style" "$first"
   grep -q "Żółta łódź" "${result%.mp4}.srt" || { echo "BŁĄD: SRT bez polskiego tekstu"; exit 1; }
 }
 
@@ -30,6 +30,8 @@ wait_all() {
 kinds=(landscape portrait hdr)
 files=("$out/Żółta łódź.mp4" "$out/Pionowy film.mov" "$out/HDR.mov")
 styles=(Latarnia Neon Kartka)
+# Pierwszy napis każdego filmu ma własny styl.
+first_styles=(Neon Kartka Kino)
 
 pids=()
 for i in 0 1 2; do "$cli" sample "${kinds[$i]}" "${files[$i]}" "$out/mowa.aiff" & pids+=($!); done
@@ -45,7 +47,7 @@ plutil -insert words.0.highlight -json \
 
 pids=()
 for i in 0 1 2; do
-  export_and_verify "${kinds[$i]}" "${files[$i]}" "${styles[$i]}" > "$out/${kinds[$i]}.log" 2>&1 & pids+=($!)
+  export_and_verify "${kinds[$i]}" "${files[$i]}" "${styles[$i]}" "${first_styles[$i]}" > "$out/${kinds[$i]}.log" 2>&1 & pids+=($!)
 done
 wait_all "${pids[@]}"
 cat "$out"/{landscape,portrait,hdr}.log

@@ -12,8 +12,7 @@ struct TimelineView: NSViewRepresentable {
         view.update(
             TimelineNSView.Content(
                 video: model.videoURL, captions: model.captions, selection: model.selection,
-                selectedWord: model.selectedWord, highlightMode: model.style.highlight,
-                highlightColor: model.style.highlightColor, peaks: model.peaks, duration: model.duration,
+                selectedWord: model.selectedWord, editing: model.editing, peaks: model.peaks, duration: model.duration,
                 scale: model.timelineScale),
             time: model.clock.time, isPlaying: model.clock.isPlaying)
     }
@@ -26,8 +25,7 @@ final class TimelineNSView: NSView {
         var captions: [Caption] = []
         var selection: Caption.ID?
         var selectedWord: Int?
-        var highlightMode = HighlightMode.none
-        var highlightColor = RGBA(1, 1, 1)
+        var editing: TextEditing?
         var peaks: [Float] = []
         var duration = 0.0
         var scale = 170.0
@@ -53,11 +51,12 @@ final class TimelineNSView: NSView {
         static let ruler = CGRect(x: 0, y: 0, width: 0, height: 20)
         static let film = CGRect(x: 0, y: 22, width: 0, height: 42)
         static let audio = CGRect(x: 0, y: 66, width: 0, height: 28)
-        static let captions = CGRect(x: 0, y: 100, width: 0, height: 32)
-        static let words = CGRect(x: 0, y: 136, width: 0, height: 28)
+        static let captions = CGRect(x: 0, y: 100, width: 0, height: 38)
+        static let words = CGRect(x: 0, y: 142, width: 0, height: 30)
     }
 
-    static let height: CGFloat = 186
+    static let height: CGFloat = 194
+    static let captionsHeight: CGFloat = 72
     static let scaleRange = 12.0...600.0
     private static let inset: CGFloat = 14
 
@@ -69,10 +68,13 @@ final class TimelineNSView: NSView {
     private var pressed = CGPoint.zero
     private var pressedTime = 0.0
     private var hasMoved = false
+    private var caretPoint: CGPoint?
+    private var captionElements: [CaptionElement] = []
     private var hovered: Target?
     private let playhead = CALayer()
     private let scroller = NSScroller(frame: CGRect(x: 0, y: 0, width: 200, height: 14))
     private let film = FilmStrip()
+    private let editor = InlineEditor()
 
     init(model: AppModel) {
         self.model = model
@@ -88,6 +90,21 @@ final class TimelineNSView: NSView {
         scroller.action = #selector(scrollerMoved)
         scroller.isEnabled = true
         addSubview(scroller)
+        editor.isHidden = true
+        editor.onChange = { [weak model] in model?.updateText($0) }
+        editor.onCommand = { [weak self, weak model] command in
+            switch command {
+            case .commit:
+                model?.endEditing()
+                self?.window?.makeFirstResponder(self)
+            case .cancel:
+                model?.cancelEditing()
+                self?.window?.makeFirstResponder(self)
+            case .next: model?.editNeighbour(1)
+            case .previous: model?.editNeighbour(-1)
+            }
+        }
+        addSubview(editor)
         film.onImage = { [weak self] in self?.needsDisplay = true }
         addTrackingArea(
             NSTrackingArea(
@@ -96,7 +113,7 @@ final class TimelineNSView: NSView {
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilityLabel("Oś czasu")
-        setAccessibilityHelp("Napisy można też wybierać na liście, a ich początek i koniec ustawiać w menu Napis.")
+        setAccessibilityHelp("Strzałki w górę i w dół wybierają napis, Return otwiera tekst, a początek i koniec ustawisz w menu Napis.")
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) nie jest używany") }
@@ -109,6 +126,8 @@ final class TimelineNSView: NSView {
 
     func update(_ next: Content, time: Double, isPlaying: Bool) {
         if next != content {
+            let wasEditing = content.editing
+            let blocksChanged = next.captions != content.captions || next.selection != content.selection
             if next.video != content.video {
                 offset = 0
                 film.load(next.video)
@@ -122,7 +141,10 @@ final class TimelineNSView: NSView {
                 offset = CGFloat(anchorTime * next.scale) + Self.inset - keep
             }
             content = next
+            if blocksChanged { updateCaptionElements() }
             clampOffset()
+            if next.editing != wasEditing { showEditor() }
+            placeEditor()
             needsDisplay = true
         }
         if time != self.time {
@@ -150,11 +172,12 @@ final class TimelineNSView: NSView {
         offset += delta
         clampOffset()
         movePlayhead()
+        placeEditor()
         needsDisplay = true
     }
 
     private func follow(isPlaying: Bool) {
-        guard target == nil else { return }
+        guard target == nil, content.editing == nil else { return }
         let x = xPosition(time)
         if x < 0 || x > bounds.width * (isPlaying ? 0.9 : 1) {
             scroll(by: x - bounds.width * (isPlaying ? 0.12 : 0.5))
@@ -173,6 +196,7 @@ final class TimelineNSView: NSView {
         scroller.frame = CGRect(x: 0, y: bounds.height - 14, width: bounds.width, height: 14)
         clampOffset()
         movePlayhead()
+        placeEditor()
     }
 
     override func setFrameSize(_ size: NSSize) {
@@ -249,6 +273,11 @@ final class TimelineNSView: NSView {
         path.fill()
     }
 
+    /// Znak własnego stylu napisu.
+    private static let styleIcon = NSImage(systemSymbolName: "paintpalette.fill", accessibilityDescription: "Własny styl")?
+        .withSymbolConfiguration(
+            .init(pointSize: 11, weight: .medium).applying(.init(paletteColors: [.white])))
+
     private func drawCaption(_ caption: Caption, index: Int) {
         let isSelected = caption.id == content.selection
         let block = rect(caption.start...caption.end, Lane.captions).insetBy(dx: 0.5, dy: 0)
@@ -266,9 +295,15 @@ final class TimelineNSView: NSView {
         }
         let duration = String(format: "%.1f s", caption.end - caption.start).replacingOccurrences(of: ".", with: ",")
         let labelWidth: CGFloat = isSelected && block.width > 110 ? 40 : 0
-        drawText(
-            caption.text, in: block.insetBy(dx: 10, dy: 0).divided(atDistance: labelWidth, from: .maxXEdge).remainder,
-            color: isSelected ? .white : .labelColor, size: 12)
+        var textArea = block.insetBy(dx: 10, dy: 0).divided(atDistance: labelWidth, from: .maxXEdge).remainder
+        if caption.style != nil, textArea.width > 30, let icon = Self.styleIcon {
+            let left = max(textArea.minX, 6)
+            icon.draw(
+                in: CGRect(x: left, y: block.midY - icon.size.height / 2, width: icon.size.width, height: icon.size.height),
+                from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            textArea = CGRect(x: left + 18, y: block.minY, width: max(0, textArea.maxX - left - 18), height: block.height)
+        }
+        drawText(caption.text, in: textArea, color: isSelected ? .white : .labelColor, size: 13)
         if labelWidth > 0 {
             drawText(
                 duration, in: CGRect(x: block.maxX - 46, y: block.minY, width: 38, height: block.height),
@@ -302,7 +337,7 @@ final class TimelineNSView: NSView {
             NSColor.controlAccentColor.setFill()
             CGRect(x: block.minX - 1.75, y: block.minY, width: 2.5, height: block.height).fill()
         }
-        drawText(caption.words[word].text, in: block.insetBy(dx: min(5, block.width * 0.12), dy: 0), color: textColor, size: 11)
+        drawText(caption.words[word].text, in: block.insetBy(dx: min(5, block.width * 0.12), dy: 0), color: textColor, size: 12)
     }
 
     private func drawText(_ text: String, in rect: CGRect, color: NSColor, size: CGFloat) {
@@ -317,6 +352,60 @@ final class TimelineNSView: NSView {
             with: CGRect(x: left, y: rect.midY - height / 2, width: rect.maxX - left, height: height),
             options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine],
             attributes: [.font: font, .foregroundColor: color, .paragraphStyle: style])
+    }
+
+    // MARK: Pisanie
+
+    private func editedBlock() -> CGRect? {
+        guard let editing = content.editing, let caption = content.captions.first(where: { $0.id == editing.caption })
+        else { return nil }
+        guard let word = editing.word else { return rect(caption.start...caption.end, Lane.captions) }
+        guard caption.words.indices.contains(word) else { return nil }
+        return rect(caption.highlightWindow(for: word), Lane.words)
+    }
+
+    private func showEditor() {
+        guard let editing = content.editing, let block = editedBlock(),
+            let caption = content.captions.first(where: { $0.id == editing.caption })
+        else {
+            editor.isHidden = true
+            return
+        }
+        if block.minX < 0 || block.maxX > bounds.width { scroll(by: block.minX - bounds.width * 0.25) }
+        editor.isHidden = false
+        editor.begin(editing.word.map { caption.words[$0].text } ?? caption.text)
+        placeEditor()
+        let selectsAll = editing.word != nil || caption.text == AppModel.newCaptionText
+        editor.placeCaret(selectsAll ? .all : caretPoint.map { .at(convert($0, to: editor.field)) } ?? .end)
+        caretPoint = nil
+    }
+
+    /// Pole trzyma się swojego bloku i rośnie razem z tekstem, gdy blok jest krótki.
+    private func placeEditor() {
+        guard !editor.isHidden else { return }
+        let lane = content.editing?.word == nil ? Lane.captions : Lane.words
+        let left = editedBlock()?.minX ?? editor.frame.minX
+        let width = min(max(editedBlock()?.width ?? 0, editor.idealWidth), bounds.width - 12)
+        editor.frame = CGRect(
+            x: min(max(left, 6), bounds.width - width - 6), y: lane.minY, width: width, height: lane.height)
+    }
+
+    // MARK: Dostępność
+
+    override func accessibilityChildren() -> [Any]? { captionElements + (super.accessibilityChildren() ?? []) }
+
+    /// System trzyma do tych elementów tylko słabe odwołania, więc muszą żyć tak długo jak napisy.
+    private func updateCaptionElements() {
+        captionElements = content.captions.map { caption in
+            CaptionElement(caption, isSelected: caption.id == content.selection, in: self) { [weak self] in
+                guard let self else { return .zero }
+                return self.rect(caption.start...caption.end, Lane.captions)
+            } onPress: { [weak model] in
+                model?.endEditing()
+                model?.select(caption.id)
+            }
+        }
+        NSAccessibility.post(element: self, notification: .layoutChanged)
     }
 
     // MARK: Mysz
@@ -375,7 +464,9 @@ final class TimelineNSView: NSView {
         pressedTime = timeAt(point.x)
         hasMoved = false
         switch found {
-        case .background: model.seek(to: pressedTime)
+        case .background:
+            if point.y >= Lane.captions.minY { model.selection = nil }
+            model.seek(to: pressedTime)
         case .captionBody(let index), .captionStart(let index), .captionEnd(let index), .word(let index, _),
             .wordStart(let index, _):
             model.selection = content.captions[index].id
@@ -412,15 +503,20 @@ final class TimelineNSView: NSView {
         model.endDrag()
         if !hasMoved {
             switch target {
-            case .word(let index, let word) where content.captions.indices.contains(index):
-                model.selectWord(word, in: content.captions[index].id)
-            case .captionBody(let index) where content.captions.indices.contains(index):
+            case .word(let index, let word), .wordStart(let index, let word):
+                guard content.captions.indices.contains(index) else { break }
+                let id = content.captions[index].id
+                if event.clickCount == 2 { model.edit(id, word: word) } else { model.selectWord(word, in: id) }
+            case .captionBody(let index), .captionStart(let index), .captionEnd(let index):
+                guard content.captions.indices.contains(index) else { break }
                 if event.clickCount == 2 {
-                    model.editingID = content.captions[index].id
-                } else {
+                    caretPoint = pressed
+                    model.edit(content.captions[index].id)
+                } else if case .captionBody = target {
                     model.seek(to: pressedTime)
                 }
-            default: break
+            case .background:
+                if event.clickCount == 2, pressed.y >= Lane.captions.minY { model.addCaption(at: pressedTime) }
             }
         }
         needsDisplay = true
@@ -452,17 +548,20 @@ final class TimelineNSView: NSView {
         let menu = NSMenu()
         let index: Int
         switch hit(convert(event.locationInWindow, from: nil)) {
-        case .background: return nil
+        case .background:
+            let time = timeAt(convert(event.locationInWindow, from: nil).x)
+            guard model.canAddCaption(at: time) else { return nil }
+            menu.addItem(MenuAction("Dodaj napis tutaj") { [model] in model.addCaption(at: time) })
+            return menu
         case .word(let caption, let word), .wordStart(let caption, let word):
             index = caption
             let id = content.captions[index].id
             model.selectWord(word, in: id)
             let own = content.captions[index].words[word].highlight
-            let mode = content.highlightMode
-            let color = content.highlightColor
+            menu.addItem(MenuAction("Popraw słowo") { [model] in model.edit(id, word: word) })
             menu.addItem(
                 MenuAction(own?.isPermanent == true ? "Podświetlaj tylko w swoim czasie" : "Podświetlaj przez cały napis") { [model] in
-                    var next = own ?? WordHighlight(mode: mode == .none || mode == .reveal ? .color : mode, color: color)
+                    var next = model.wordHighlight
                     next.isPermanent.toggle()
                     model.setHighlight(next)
                 })
@@ -478,10 +577,123 @@ final class TimelineNSView: NSView {
         }
         let id = content.captions[index].id
         model.selection = id
-        menu.addItem(MenuAction("Popraw tekst") { [model] in model.editingID = id })
+        menu.addItem(MenuAction("Popraw tekst") { [model] in model.edit(id) })
         if model.canMerge(id) { menu.addItem(MenuAction("Połącz z następnym") { [model] in model.mergeWithNext(id) }) }
         menu.addItem(MenuAction("Usuń napis") { [model] in model.delete(id) })
         return menu
+    }
+}
+
+private final class CaptionElement: NSAccessibilityElement {
+    private weak var view: NSView?
+    private let block: () -> CGRect
+    private let onPress: () -> Void
+
+    init(_ caption: Caption, isSelected: Bool, in view: NSView, block: @escaping () -> CGRect, onPress: @escaping () -> Void) {
+        self.view = view
+        self.block = block
+        self.onPress = onPress
+        super.init()
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+        setAccessibilityEnabled(true)
+        setAccessibilityLabel(caption.text)
+        setAccessibilityValue("od \(TimeText.format(caption.start)) do \(TimeText.format(caption.end))")
+        setAccessibilitySelected(isSelected)
+        setAccessibilityParent(view)
+    }
+
+    override func accessibilityFrame() -> NSRect {
+        view.map { NSAccessibility.screenRect(fromView: $0, rect: block()) } ?? .zero
+    }
+
+    override func accessibilityPerformPress() -> Bool {
+        onPress()
+        return true
+    }
+}
+
+/// Pole tekstowe leżące na bloku osi czasu.
+final class InlineEditor: NSView, NSTextFieldDelegate {
+    enum Command {
+        case commit, cancel, next, previous
+    }
+
+    var onChange: (String) -> Void = { _ in }
+    var onCommand: (Command) -> Void = { _ in }
+    let field = NSTextField()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.cornerRadius = 6
+        layer?.borderWidth = 2
+        field.isBordered = false
+        field.drawsBackground = false
+        field.focusRingType = .none
+        field.font = .systemFont(ofSize: 13, weight: .medium)
+        field.cell?.usesSingleLineMode = true
+        field.cell?.isScrollable = true
+        field.delegate = self
+        field.setAccessibilityLabel("Tekst napisu")
+        addSubview(field)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) nie jest używany") }
+
+    override var isFlipped: Bool { true }
+    override var wantsUpdateLayer: Bool { true }
+    override func mouseDown(with event: NSEvent) {}
+
+    override func updateLayer() {
+        layer?.backgroundColor = NSColor.textBackgroundColor.cgColor
+        layer?.borderColor = NSColor.controlAccentColor.cgColor
+    }
+
+    var idealWidth: CGFloat {
+        let text = field.stringValue as NSString
+        return max(90, text.size(withAttributes: [.font: field.font as Any]).width + 32)
+    }
+
+    func begin(_ text: String) {
+        field.stringValue = text
+        window?.makeFirstResponder(field)
+    }
+
+    enum Caret {
+        case all, end
+        case at(CGPoint)
+    }
+
+    func placeCaret(_ caret: Caret) {
+        layoutSubtreeIfNeeded()
+        guard let text = field.currentEditor() as? NSTextView else { return }
+        switch caret {
+        case .all: text.selectAll(nil)
+        case .end: text.setSelectedRange(NSRange(location: (text.string as NSString).length, length: 0))
+        case .at(let point):
+            let position = text.characterIndexForInsertion(at: text.convert(point, from: field))
+            text.setSelectedRange(NSRange(location: position, length: 0))
+        }
+    }
+
+    override func layout() {
+        super.layout()
+        let height = field.intrinsicContentSize.height
+        field.frame = CGRect(x: 7, y: (bounds.height - height) / 2, width: bounds.width - 14, height: height)
+    }
+
+    func controlTextDidChange(_ notification: Notification) { onChange(field.stringValue) }
+
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        switch selector {
+        case #selector(NSResponder.insertNewline(_:)): onCommand(.commit)
+        case #selector(NSResponder.cancelOperation(_:)): onCommand(.cancel)
+        case #selector(NSResponder.insertTab(_:)): onCommand(.next)
+        case #selector(NSResponder.insertBacktab(_:)): onCommand(.previous)
+        default: return false
+        }
+        return true
     }
 }
 

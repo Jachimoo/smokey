@@ -29,16 +29,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let model = AppModel.shared
         let plain = event.modifierFlags.intersection([.command, .option, .control]).isEmpty
         // Panele, takie jak próbnik kolorów, przepuszczają skróty; okna zapisu i pola tekstowe nie.
-        guard plain, model.videoURL != nil, model.editingID == nil, NSApp.modalWindow == nil, event.window?.attachedSheet == nil,
+        guard plain, model.videoURL != nil, model.editing == nil, NSApp.modalWindow == nil, event.window?.attachedSheet == nil,
             !(event.window?.firstResponder is NSText), !(event.window is NSSavePanel)
         else { return event }
         switch event.keyCode {
         case 49: if !event.isARepeat { model.togglePlayback() }
         case 123: model.step(frames: -1)
         case 124: model.step(frames: 1)
+        case 126: model.selectNeighbour(-1)
+        case 125: model.selectNeighbour(1)
+        case 11 where !(event.window is NSPanel): model.cut()
+        case 53 where model.selection != nil: model.selection = nil
+        case 51 where model.selection != nil && !(event.window is NSPanel),
+            117 where model.selection != nil && !(event.window is NSPanel):
+            model.deleteSelection()
         case 36:
             guard let selection = model.selection else { return event }
-            model.editingID = selection
+            model.edit(selection, word: model.selectedWord)
         default: return event
         }
         return nil
@@ -79,6 +86,10 @@ struct AppCommands: Commands {
                 .disabled(model.captions.isEmpty)
         }
         CommandMenu("Napis") {
+            Button("Dodaj przy głowicy") { model.addCaption(at: model.clock.time) }
+                .keyboardShortcut("n")
+                .disabled(!model.canAddCaption(at: model.clock.time))
+            Divider()
             Button("Zacznij w miejscu odtwarzania") {
                 if let id = model.selection { model.setTimes(id, start: model.clock.time) }
             }
@@ -88,7 +99,7 @@ struct AppCommands: Commands {
             }
             .keyboardShortcut("]")
             Divider()
-            Button("Podziel") { if let id = model.selection { model.split(id) } }.keyboardShortcut("b")
+            Button("Tnij przy głowicy") { model.cut() }.keyboardShortcut("b").disabled(!model.canCut)
             Button("Połącz z następnym") { if let id = model.selection { model.mergeWithNext(id) } }.keyboardShortcut("j")
         }
         CommandGroup(replacing: .undoRedo) {

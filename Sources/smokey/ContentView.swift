@@ -100,19 +100,76 @@ struct EditorView: View {
     var body: some View {
         VStack(spacing: 0) {
             HSplitView {
-                CaptionListView().frame(minWidth: 260, idealWidth: 300, maxWidth: 340)
                 PreviewView()
                     .onTapGesture {
                         model.endEditing()
                         model.togglePlayback()
                     }
-                    .frame(minWidth: 380, maxWidth: .infinity, maxHeight: .infinity)
-                StyleInspector().frame(minWidth: 260, idealWidth: 280, maxWidth: 300)
+                    .frame(minWidth: 480, maxWidth: .infinity, maxHeight: .infinity)
+                StyleInspector().frame(minWidth: 280, idealWidth: 300, maxWidth: 340)
             }
             Divider()
             TransportBar()
-            TimelineView().frame(height: TimelineNSView.height)
+            TimelineView()
+                .frame(height: TimelineNSView.height)
+                .overlay(alignment: .bottom) {
+                    if model.captions.isEmpty, !model.isBusy {
+                        HStack(spacing: 12) {
+                            Text("Brak napisów. Utwórz je z mowy albo kliknij tu dwukrotnie i wpisz własny.")
+                                .foregroundStyle(.secondary)
+                                .allowsHitTesting(false)
+                            Button("Transkrybuj") { model.transcribe() }.buttonStyle(.borderedProminent)
+                        }
+                        .frame(height: TimelineNSView.captionsHeight)
+                        .padding(.bottom, 18)
+                    }
+                }
         }
+    }
+}
+
+/// Narzędzia działające na zaznaczonym napisie.
+struct EditTools: View {
+    @Environment(AppModel.self) private var model
+    @State private var showsSegmentation = false
+
+    var body: some View {
+        @Bindable var model = model
+        HStack(spacing: 12) {
+            Button("Dodaj", systemImage: "plus") { model.addCaption(at: model.clock.time) }
+                .disabled(!model.canAddCaption(at: model.clock.time))
+                .help("Dodaj napis przy głowicy (⌘N)")
+            Button("Tnij", systemImage: "scissors") { model.cut() }
+                .disabled(!model.canCut)
+                .help("Przetnij napis przy głowicy (B)")
+            Button("Połącz", systemImage: "arrow.triangle.merge") {
+                if let id = model.selection { model.mergeWithNext(id) }
+            }
+            .disabled(!(model.selection.map(model.canMerge) ?? false))
+            .help("Połącz zaznaczony napis z następnym (⌘J)")
+            Button("Usuń", systemImage: "trash") { model.deleteSelection() }
+                .disabled(model.selectedCaption == nil)
+                .help("Usuń zaznaczone słowo lub napis (Backspace)")
+            Button("Podział…", systemImage: "text.alignleft") { showsSegmentation = true }
+                .disabled(model.captions.isEmpty)
+                .help("Ile słów i linii ma mieć jeden napis")
+                .popover(isPresented: $showsSegmentation) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Stepper("Słowa w napisie: \(model.segmentation.maxWords)", value: $model.segmentation.maxWords, in: 1...12)
+                        Stepper("Linie w napisie: \(model.segmentation.maxLines)", value: $model.segmentation.maxLines, in: 1...3)
+                        Button("Podziel wszystkie od nowa") {
+                            model.resegment()
+                            showsSegmentation = false
+                        }
+                        Text("Poprawki tekstu i style zostają.").font(.caption).foregroundStyle(.secondary)
+                    }
+                    .monospacedDigit()
+                    .padding(16)
+                }
+        }
+        .labelStyle(.titleAndIcon)
+        .buttonStyle(.borderless)
+        .fixedSize()
     }
 }
 
@@ -137,6 +194,9 @@ struct TransportBar: View {
             Text("\(TimeText.format(model.clock.time)) / \(TimeText.format(model.duration))")
                 .font(.callout.monospacedDigit())
                 .foregroundStyle(.secondary)
+                .fixedSize()
+            Spacer()
+            EditTools()
             Spacer()
             Image(systemName: "minus.magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
             Slider(

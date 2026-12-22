@@ -16,6 +16,16 @@ struct Activity {
     var fraction: Double?
 }
 
+/// Trwające pisanie na osi czasu: cały napis albo jedno jego słowo.
+struct TextEditing: Equatable {
+    var caption: Caption.ID
+    var word: Int?
+}
+
+enum StyleScope {
+    case film, caption
+}
+
 @MainActor @Observable
 final class AppModel {
     static let shared = AppModel()
@@ -29,9 +39,17 @@ final class AppModel {
     private(set) var exportedURL: URL?
     var segmentation = SegmentationOptions()
     var language: String? = "pl"
-    var selection: Caption.ID? { didSet { if selection != oldValue { selectedWord = nil } } }
+    var selection: Caption.ID? {
+        didSet {
+            guard selection != oldValue else { return }
+            selectedWord = nil
+            lastStyleChange = .distantPast
+            styleScope = selectedCaption?.style == nil ? .film : .caption
+        }
+    }
+    var styleScope = StyleScope.film { didSet { lastStyleChange = .distantPast } }
     private(set) var selectedWord: Int?
-    var editingID: Caption.ID?
+    private(set) var editing: TextEditing?
     private(set) var peaks: [Float] = []
     /// Skala osi czasu w punktach na sekundę.
     var timelineScale = 170.0
@@ -70,6 +88,7 @@ final class AppModel {
     var duration: Double { info?.duration.seconds ?? 0 }
     var canvas: CGSize { info?.displaySize ?? CGSize(width: 1920, height: 1080) }
     var selectedIndex: Int? { captions.firstIndex { $0.id == selection } }
+    var selectedCaption: Caption? { selectedIndex.map { captions[$0] } }
 
     // MARK: Odtwarzanie
 
@@ -202,7 +221,7 @@ final class AppModel {
             exportedURL = nil
             selection = nil
             textEdit = nil
-            editingID = nil
+            editing = nil
             loadPeaks(url)
             history.removeAllActions()
             savedState = Snapshot(captions: captions, style: style)
@@ -405,11 +424,15 @@ final class AppModel {
     }
 
     func undo() {
-        if let field = fieldUndoManager, field.canUndo { field.undo() } else if history.canUndo { history.undo() }
+        if let field = fieldUndoManager, field.canUndo { return field.undo() }
+        endEditing()
+        if history.canUndo { history.undo() }
     }
 
     func redo() {
-        if let field = fieldUndoManager, field.canRedo { field.redo() } else if history.canRedo { history.redo() }
+        if let field = fieldUndoManager, field.canRedo { return field.redo() }
+        endEditing()
+        if history.canRedo { history.redo() }
     }
 
     /// keyWindow jest puste, gdy aplikacja działa w tle, a pole tekstowe nadal może być aktywne.
@@ -419,20 +442,34 @@ final class AppModel {
 
     func endEditing() {
         window?.makeFirstResponder(nil)
-        editingID = nil
+        editing = nil
+        textEdit = nil
     }
 
-    func beginTextEdit(_ id: Caption.ID) {
+    func edit(_ id: Caption.ID, word: Int? = nil) {
+        endEditing()
         guard let caption = captions.first(where: { $0.id == id }) else { return }
+        player.pause()
+        select(id)
+        selectedWord = word
         textEdit = (caption, false)
+        editing = TextEditing(caption: id, word: word)
+    }
+
+    /// Przechodzi z pisaniem do sąsiedniego napisu.
+    func editNeighbour(_ offset: Int) {
+        guard let editing, let index = captions.firstIndex(where: { $0.id == editing.caption }) else { return }
+        endEditing()
+        if captions.indices.contains(index + offset) { edit(captions[index + offset].id) }
     }
 
     /// Przelicza zawsze od stanu sprzed edycji, więc przejściowe stany w trakcie pisania nie psują czasów.
-    func updateText(_ id: Caption.ID, _ text: String) {
-        guard let index = captions.firstIndex(where: { $0.id == id }), text != captions[index].text else { return }
-        if textEdit?.baseline.id != id { textEdit = (captions[index], false) }
-        guard let edit = textEdit else { return }
-        let updated = Retimer.retime(edit.baseline, text: text)
+    func updateText(_ text: String) {
+        guard let editing, let edit = textEdit,
+            let index = captions.firstIndex(where: { $0.id == editing.caption })
+        else { return }
+        let updated = editing.word.map { Retimer.replaceWord(edit.baseline, index: $0, text: text) }
+            ?? Retimer.retime(edit.baseline, text: text)
         guard updated != captions[index] else { return }
         if !edit.registered {
             registerUndo()
@@ -441,7 +478,11 @@ final class AppModel {
         captions[index] = updated
     }
 
-    func endTextEdit() { textEdit = nil }
+    func cancelEditing() {
+        let changed = textEdit?.registered == true
+        endEditing()
+        if changed, history.canUndo { history.undo() }
+    }
 
     func setTimes(_ id: Caption.ID, start: Double? = nil, end: Double? = nil) {
         guard let index = captions.firstIndex(where: { $0.id == id }) else { return }
@@ -472,9 +513,17 @@ final class AppModel {
     func endDrag() { drag = nil }
 
     var highlightedWord: CaptionWord? {
-        guard let index = selectedIndex, let word = selectedWord, captions[index].words.indices.contains(word)
+        guard let caption = selectedCaption, let word = selectedWord, caption.words.indices.contains(word)
         else { return nil }
-        return captions[index].words[word]
+        return caption.words[word]
+    }
+
+    /// Własne podświetlenie słowa albo to, od którego zaczyna się jego zmiana.
+    var wordHighlight: WordHighlight {
+        if let own = highlightedWord?.highlight { return own }
+        let style = selectedCaption?.style ?? style
+        let inherits = style.highlight != .none && style.highlight != .reveal
+        return WordHighlight(mode: inherits ? style.highlight : .color, color: style.highlightColor)
     }
 
     func setHighlight(_ highlight: WordHighlight?) {
@@ -492,16 +541,57 @@ final class AppModel {
         selectedWord = nil
     }
 
-    func canSplit(_ id: Caption.ID) -> Bool {
-        captions.first { $0.id == id }.map { $0.words.count > 1 } ?? false
+    /// Zaznaczony napis, a gdy głowica stoi na innym, to właśnie on.
+    private var cutIndex: Int? {
+        if let index = selectedIndex, captions[index].contains(clock.time) { return index }
+        return captions.index(at: clock.time) ?? selectedIndex
     }
 
-    func split(_ id: Caption.ID) {
+    var canCut: Bool { cutIndex.map { captions[$0].words.count > 1 } ?? false }
+
+    func cut() {
         endEditing()
-        guard let index = captions.firstIndex(where: { $0.id == id }),
-            let word = captions.splitPoint(at: index, time: clock.time)
-        else { return }
+        guard let index = cutIndex, let word = captions.splitPoint(at: index, time: clock.time) else { return }
         mutate { captions.split(at: index, beforeWord: word) }
+        selection = captions[index + 1].id
+        if !captions[index + 1].contains(clock.time) { select(captions[index + 1].id) }
+    }
+
+    static let newCaptionText = "Nowy napis"
+
+    func addCaption(at time: Double) {
+        endEditing()
+        var updated = captions
+        guard let index = updated.insert(text: Self.newCaptionText, at: time, duration: duration) else { return }
+        mutate { captions = updated }
+        edit(captions[index].id)
+    }
+
+    func canAddCaption(at time: Double) -> Bool {
+        var copy = captions
+        return copy.insert(text: "a", at: time, duration: duration) != nil
+    }
+
+    func selectNeighbour(_ offset: Int) {
+        guard !captions.isEmpty else { return }
+        let index: Int
+        if let selected = selectedIndex {
+            index = selected + offset
+        } else if offset > 0 {
+            index = captions.firstIndex { $0.end > clock.time } ?? captions.count - 1
+        } else {
+            index = captions.lastIndex { $0.start <= clock.time } ?? 0
+        }
+        guard captions.indices.contains(index) else { return }
+        select(captions[index].id)
+    }
+
+    /// Usuwa zaznaczone słowo, a gdy żadnego nie zaznaczono, cały napis.
+    func deleteSelection() {
+        guard let id = selection, let index = selectedIndex else { return }
+        guard let word = selectedWord, captions[index].words.count > 1 else { return delete(id) }
+        endEditing()
+        mutate { captions.removeWord(word, at: index) }
         selectedWord = nil
     }
 
@@ -518,24 +608,48 @@ final class AppModel {
         endEditing()
         guard let index = captions.firstIndex(where: { $0.id == id }) else { return }
         mutate { captions.remove(at: index) }
-        selection = captions.isEmpty ? nil : captions[min(index, captions.count - 1)].id
+        selection = nil
     }
 
     func resegment() {
         endEditing()
         guard !captions.isEmpty else { return }
-        mutate { captions = segment(captions.flatMap(\.words)) }
+        mutate {
+            let old = captions
+            captions = segment(old.flatMap(\.words))
+            captions.inheritStyles(from: old)
+        }
         selection = nil
+    }
+
+    // MARK: Styl
+
+    /// Napis, którego dotyczy panel stylu, albo nil, gdy zmiany dotyczą całego filmu.
+    private var styledIndex: Int? { styleScope == .caption ? selectedIndex : nil }
+
+    var editedStyle: SubtitleStyle { styledIndex.flatMap { captions[$0].style } ?? style }
+
+    private func setEditedStyle(_ new: SubtitleStyle) {
+        if let index = styledIndex { captions[index].style = new } else { style = new }
     }
 
     func apply(_ preset: StylePreset) {
         endEditing()
-        mutate { style = preset.style }
+        mutate { setEditedStyle(preset.style) }
     }
 
     func setStyle<Value>(_ keyPath: WritableKeyPath<SubtitleStyle, Value>, _ value: Value) {
         registerContinuousUndo()
-        style[keyPath: keyPath] = value
+        var new = editedStyle
+        new[keyPath: keyPath] = value
+        setEditedStyle(new)
+    }
+
+    func resetCaptionStyle() {
+        guard let index = selectedIndex, captions[index].style != nil else { return }
+        endEditing()
+        mutate { captions[index].style = nil }
+        styleScope = .film
     }
 
     /// Ciągły ruch suwaka lub próbnika kolorów to jeden krok cofania.

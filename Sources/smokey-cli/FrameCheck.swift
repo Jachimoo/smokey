@@ -92,7 +92,7 @@ enum FrameCheck {
             let overlay = Bitmap(width: before.width, height: before.height) { layer.render(in: $0) }
             try save(frame, prefix.appendingPathExtension("\(number).png"))
 
-            let bounds = CaptionLayout(words: caption.words, style: style, canvas: size).bounds
+            let bounds = CaptionLayout(words: caption.words, style: caption.style ?? style, canvas: size).bounds
             var minX = Int.max, minY = Int.max, maxX = -1, maxY = -1
             var inside = 0, error = 0
             for y in 0..<before.height {

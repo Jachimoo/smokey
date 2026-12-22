@@ -8,8 +8,8 @@ let args = Array(CommandLine.arguments.dropFirst())
 let usage = """
     użycie:
       smokey-cli transcribe <film> <transkrypcja.json> [auto]
-      smokey-cli export <film> <transkrypcja.json> <wynik.mp4> [preset]
-      smokey-cli verify <film> <transkrypcja.json> <wynik.mp4> [preset]
+      smokey-cli export <film> <transkrypcja.json> <wynik.mp4> [preset] [styl pierwszego napisu]
+      smokey-cli verify <film> <transkrypcja.json> <wynik.mp4> [preset] [styl pierwszego napisu]
       smokey-cli sample <landscape|portrait|hdr|silent> <wynik.mp4> [mowa.aiff]
       smokey-cli style <preset> <landscape|portrait> <wynik.png>
       smokey-cli patches <hdr.mp4> <wynik.mp4>
@@ -25,9 +25,11 @@ func preset(_ index: Int) -> SubtitleStyle {
 func captions(_ transcriptURL: URL, video: URL, style: SubtitleStyle) async throws -> [Caption] {
     let transcript = try JSONDecoder().decode(Transcript.self, from: Data(contentsOf: transcriptURL))
     let size = try await VideoInfo.load(video).displaySize
-    return Segmenter.segment(transcript.words) {
+    var captions = Segmenter.segment(transcript.words) {
         CaptionLayout(words: $0, style: style, canvas: size).lineCount
     }
+    if args.count > 5, !captions.isEmpty { captions[0].style = preset(5) }
+    return captions
 }
 
 do {

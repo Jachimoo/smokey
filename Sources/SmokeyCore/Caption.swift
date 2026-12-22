@@ -37,12 +37,17 @@ public struct Caption: Codable, Hashable, Identifiable, Sendable {
     public var start: Double
     public var end: Double
     public var words: [CaptionWord]
+    /// Własny styl napisu, ważniejszy niż styl filmu.
+    public var style: SubtitleStyle?
 
-    public init(id: UUID = UUID(), start: Double, end: Double, words: [CaptionWord]) {
+    public init(
+        id: UUID = UUID(), start: Double, end: Double, words: [CaptionWord], style: SubtitleStyle? = nil
+    ) {
         self.id = id
         self.start = start
         self.end = end
         self.words = words
+        self.style = style
     }
 
     public var text: String { words.map(\.text).joined(separator: " ") }

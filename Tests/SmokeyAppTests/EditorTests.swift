@@ -105,35 +105,149 @@ struct EditorTests {
         #expect(AppDelegate.handleKey(try space()) == nil)
         #expect(model.player.rate == 0)
 
-        model.editingID = id
+        model.edit(id)
         #expect(AppDelegate.handleKey(try space()) != nil, "pole jeszcze nie ma fokusu")
-        for _ in 0..<100 where !(window.firstResponder is NSText) { try await settle() }
-        try #require(window.firstResponder is NSText)
+        try await waitForField()
         #expect(AppDelegate.handleKey(try space()) != nil)
         #expect(model.player.rate == 0)
 
         try drag(from: (2.75, 116), to: (2.75, 116))
         try await settle()
-        #expect(model.editingID == nil)
+        #expect(model.editing == nil)
         #expect(!(window.firstResponder is NSText))
         #expect(AppDelegate.handleKey(try space()) == nil)
         model.player.pause()
     }
 
+    @Test func typingHappensOnTheTimeline() async throws {
+        try drag(from: (0.25, 116), to: (0.25, 116), clicks: 2)
+        try await waitForField()
+        #expect(editor.field.stringValue == "raz dwa trzy")
+        #expect(editor.field.currentEditor()?.selectedRange.length == 0)
+        type("raz dwa cztery")
+        #expect(model.captions[0].text == "raz dwa cztery")
+        #expect(model.captions[0].words[1].start == 0.5)
+
+        command(#selector(NSResponder.insertTab(_:)))
+        try await waitForField()
+        #expect(model.editing == TextEditing(caption: model.captions[1].id))
+        type("zupełnie inny")
+        command(#selector(NSResponder.cancelOperation(_:)))
+        try await settle()
+        #expect(model.captions[1].text == "cztery pięć")
+        #expect(model.editing == nil && editor.isHidden)
+
+        try drag(from: (0.75, 150), to: (0.75, 150), clicks: 2)
+        try await waitForField()
+        #expect(editor.field.stringValue == "dwa")
+        #expect(editor.field.currentEditor()?.selectedRange.length == 3)
+        type("dwa i pół")
+        command(#selector(NSResponder.insertNewline(_:)))
+        try await settle()
+        #expect(model.captions[0].text == "raz dwa i pół cztery")
+        #expect(model.captions[0].words[4].start == 1)
+        #expect(!(window.firstResponder is NSText))
+        model.undo()
+        #expect(model.captions[0].text == "raz dwa cztery")
+    }
+
+    @Test func cutsDeletesAndAddsWithoutTheList() async throws {
+        try drag(from: (0.95, 116), to: (0.95, 116))
+        #expect(AppDelegate.handleKey(try key(11, "b")) == nil)
+        #expect(model.captions.map(\.text) == ["raz dwa", "trzy", "cztery pięć"])
+        #expect(model.selection == model.captions[1].id)
+
+        try await settle()
+        #expect(AppDelegate.handleKey(try key(51, "\u{7F}")) == nil)
+        #expect(model.captions.map(\.text) == ["raz dwa", "cztery pięć"])
+        #expect(model.selection == nil)
+
+        try await settle()
+        try drag(from: (0.75, 150), to: (0.75, 150))
+        _ = AppDelegate.handleKey(try key(51, "\u{7F}"))
+        #expect(model.captions[0].text == "raz")
+
+        try await settle()
+        try drag(from: (3.4, 116), to: (3.4, 116), clicks: 2)
+        #expect(model.captions.count == 3)
+        try await waitForField()
+        type("nowy tekst")
+        #expect(model.captions[2].text == "nowy tekst")
+        #expect(abs(model.captions[2].start - 3.4) < 0.02 && model.captions[2].end <= model.duration)
+        command(#selector(NSResponder.insertNewline(_:)))
+        #expect(AppDelegate.handleKey(try key(126, "")) == nil)
+        #expect(model.selection == model.captions[1].id)
+    }
+
+    @Test func styleCanBelongToOneCaption() async throws {
+        let film = model.style
+        let neon = StylePreset.all[1].style
+        model.select(model.captions[0].id)
+        #expect(model.styleScope == .film)
+        model.styleScope = .caption
+        model.apply(StylePreset.all[1])
+        model.setStyle(\.fontSize, 100)
+        #expect(model.style == film)
+        #expect(model.captions[0].style?.fontSize == 100 && model.captions[0].style?.fontFamily == neon.fontFamily)
+        #expect(model.captions[1].style == nil)
+
+        model.select(model.captions[1].id)
+        #expect(model.styleScope == .film && model.editedStyle == film)
+        model.apply(StylePreset.all[2])
+        #expect(model.captions[0].style?.fontSize == 100)
+
+        model.select(model.captions[0].id)
+        #expect(model.styleScope == .caption)
+        model.segmentation.maxWords = 1
+        try await settle()
+        model.resegment()
+        #expect(model.captions.map { $0.style != nil } == [true, true, true, false, false])
+        model.undo()
+        #expect(model.captions.count == 2)
+        try await settle()
+        model.select(model.captions[0].id)
+        model.resetCaptionStyle()
+        #expect(model.captions[0].style == nil && model.styleScope == .film)
+        model.undo()
+        #expect(model.captions[0].style?.fontSize == 100)
+    }
+
+    @Test func captionsAreAccessible() async throws {
+        let elements = (timeline.accessibilityChildren() ?? []).compactMap { $0 as? NSAccessibilityElement }
+        #expect(elements.map { $0.accessibilityLabel() } == ["raz dwa trzy", "cztery pięć"])
+        #expect(elements.allSatisfy { $0.accessibilityFrame().width > 100 })
+        #expect(elements[1].accessibilityPerformPress())
+        #expect(model.selection == model.captions[1].id)
+    }
+
     // MARK: Pomocnicze
+
+    private var editor: InlineEditor { Self.find(InlineEditor.self, in: timeline)! }
+
+    private func waitForField() async throws {
+        for _ in 0..<100 where editor.isHidden || !(window.firstResponder is NSText) { try await settle() }
+        try #require(!editor.isHidden && window.firstResponder is NSText)
+    }
+
+    private func type(_ text: String) {
+        (editor.field.currentEditor() as? NSTextView)?.insertText(
+            text, replacementRange: NSRange(location: 0, length: (editor.field.stringValue as NSString).length))
+    }
+
+    private func command(_ selector: Selector) { editor.field.currentEditor()?.doCommand(by: selector) }
 
     private func settle() async throws {
         window.contentView?.layoutSubtreeIfNeeded()
         try await Task.sleep(for: .milliseconds(60))
     }
 
-    private func drag(from: (time: Double, y: Double), to: (time: Double, y: Double)) throws {
+    private func drag(from: (time: Double, y: Double), to: (time: Double, y: Double), clicks: Int = 1) throws {
         func event(_ type: NSEvent.EventType, _ time: Double, _ y: Double) throws -> NSEvent {
             let point = timeline.convert(CGPoint(x: 14 + time * 200, y: y), to: nil)
             return try #require(
                 NSEvent.mouseEvent(
                     with: type, location: point, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
-                    context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+                    context: nil, eventNumber: 0, clickCount: clicks, pressure: 1))
         }
         timeline.mouseDown(with: try event(.leftMouseDown, from.time, from.y))
         if from.time != to.time {
@@ -143,11 +257,14 @@ struct EditorTests {
         timeline.mouseUp(with: try event(.leftMouseUp, to.time, to.y))
     }
 
-    private func space() throws -> NSEvent {
+    private func space() throws -> NSEvent { try key(49, " ") }
+
+    private func key(_ code: UInt16, _ characters: String) throws -> NSEvent {
         try #require(
             NSEvent.keyEvent(
                 with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
-                context: nil, characters: " ", charactersIgnoringModifiers: " ", isARepeat: false, keyCode: 49))
+                context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false,
+                keyCode: code))
     }
 
     private static func find<View: NSView>(_ type: View.Type, in view: NSView) -> View? {

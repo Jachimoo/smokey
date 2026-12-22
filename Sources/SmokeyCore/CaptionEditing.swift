@@ -58,6 +58,20 @@ public enum Retimer {
         return result
     }
 
+    /// Zmienia jedno słowo. Kilka słów dzieli między siebie jego czas, a pusty tekst je usuwa.
+    public static func replaceWord(_ caption: Caption, index: Int, text: String) -> Caption {
+        guard caption.words.indices.contains(index) else { return caption }
+        let tokens = text.split(whereSeparator: \.isWhitespace).map(String.init)
+        let old = caption.words[index]
+        guard !tokens.isEmpty || caption.words.count > 1 else { return caption }
+        var result = caption
+        let words = distribute(tokens, from: old.start, to: old.end).map {
+            CaptionWord($0.text, start: $0.start, end: $0.end, highlight: old.highlight)
+        }
+        result.words.replaceSubrange(index...index, with: words)
+        return result
+    }
+
     static let minimumWord = 0.08
 
     /// Dłuższe słowa dostają proporcjonalnie więcej czasu.
@@ -215,17 +229,46 @@ public extension Array where Element == Caption {
         let first = Caption(
             id: caption.id, start: caption.start,
             end: Swift.min(boundary, caption.words[word - 1].end + Segmenter.tailHold),
-            words: Array<CaptionWord>(caption.words[..<word]))
-        let second = Caption(start: boundary, end: caption.end, words: Array<CaptionWord>(caption.words[word...]))
+            words: Array<CaptionWord>(caption.words[..<word]), style: caption.style)
+        let second = Caption(
+            start: boundary, end: caption.end, words: Array<CaptionWord>(caption.words[word...]), style: caption.style)
         replaceSubrange(index...index, with: [first, second])
     }
 
-    /// Cięcie wypada przy głowicy odtwarzania, a poza napisem w środku.
+    /// Cięcie wypada na granicy słów najbliższej głowicy odtwarzania, a poza napisem w środku.
     func splitPoint(at index: Int, time: Double) -> Int? {
         let caption = self[index]
         guard caption.words.count > 1 else { return nil }
-        if caption.contains(time), let active = caption.activeWordIndex(at: time), active > 0 { return active }
+        if caption.contains(time) {
+            return (1..<caption.words.count).min { abs(caption.words[$0].start - time) < abs(caption.words[$1].start - time) }
+        }
         return (caption.words.count + 1) / 2
+    }
+
+    /// Wstawia napis w wolne miejsce. Zwraca jego indeks albo nil, gdy nie ma tam miejsca.
+    mutating func insert(text: String, at time: Double, duration: Double) -> Int? {
+        let index = firstIndex { $0.end > time } ?? count
+        let lower = index > 0 ? self[index - 1].end : 0
+        let upper = index < count ? self[index].start : duration
+        guard time < upper, upper - lower >= 0.2 else { return nil }
+        let start = Swift.max(lower, Swift.min(time, upper - 0.2))
+        let end = Swift.min(upper, start + 2)
+        let caption = Retimer.retime(Caption(start: start, end: end, words: []), text: text)
+        insert(caption, at: index)
+        return index
+    }
+
+    mutating func removeWord(_ word: Int, at index: Int) {
+        guard self[index].words.indices.contains(word) else { return }
+        if self[index].words.count == 1 { remove(at: index) } else { self[index].words.remove(at: word) }
+    }
+
+    /// Przenosi własne style na napisy podzielone od nowa: decyduje napis, z którego pochodzi pierwsze słowo.
+    mutating func inheritStyles(from old: [Caption]) {
+        for index in indices {
+            guard let first = self[index].words.first else { continue }
+            self[index].style = old.first { $0.words.contains(first) }?.style
+        }
     }
 
     mutating func mergeWithNext(at index: Int) {

@@ -7,6 +7,7 @@ public enum CaptionLayers {
     public static func layer(
         for caption: Caption, style: SubtitleStyle, canvas: CGSize, activeWord: Int?
     ) -> CALayer {
+        let style = caption.style ?? style
         let layout = CaptionLayout(words: caption.words, style: style, canvas: canvas)
         let frame = CGRect(origin: .zero, size: canvas)
         let root = CALayer()

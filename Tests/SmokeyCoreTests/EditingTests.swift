@@ -221,3 +221,52 @@ private func expectValid(_ caption: Caption, _ comment: Comment? = nil) {
         #expect(style.fontFamily == StylePreset.all[2].style.fontFamily)
     }
 }
+
+@Suite struct CaptionToolsTests {
+    @Test func replacesOneWord() {
+        let source = caption("raz dwa trzy")
+        let split = Retimer.replaceWord(source, index: 1, text: " dwa i ")
+        expectValid(split)
+        #expect(split.text == "raz dwa i trzy")
+        #expect(split.words[0] == source.words[0] && split.words[3] == source.words[2])
+        #expect(Retimer.replaceWord(source, index: 1, text: "  ").text == "raz trzy")
+        #expect(Retimer.replaceWord(caption("raz"), index: 0, text: "").text == "raz")
+    }
+
+    @Test func insertsOnlyIntoFreeSpace() {
+        let source = [caption("raz", start: 1), caption("dwa", start: 5)]
+        for time in [0.0, 0.95, 3, 4.95, 9.99] {
+            var captions = source
+            let index = captions.insert(text: "nowy napis", at: time, duration: 10)
+            #expect(index != nil, "\(time)")
+            #expect(captions.count == 3)
+            for (a, b) in zip(captions, captions.dropFirst()) { #expect(a.end <= b.start + 1e-9, "\(time)") }
+            captions.forEach { expectValid($0, "\(time)") }
+            #expect(captions.last!.end <= 10)
+        }
+        var captions = source
+        #expect(captions.insert(text: "x", at: source[0].start + 0.05, duration: 10) == nil)
+    }
+
+    @Test func cutsAtNearestWord() {
+        let source = [caption("raz dwa trzy cztery")]
+        for word in 1..<4 {
+            #expect(source.splitPoint(at: 0, time: source[0].words[word].start + 0.02) == word)
+            #expect(source.splitPoint(at: 0, time: source[0].words[word].start - 0.02) == word)
+        }
+    }
+
+    @Test func ownStyleSurvivesSplitMergeAndProject() throws {
+        var source = caption("raz dwa trzy")
+        source.style = StylePreset.all[3].style
+        var captions = [source]
+        captions.split(at: 0, beforeWord: 1)
+        #expect(captions.allSatisfy { $0.style == source.style })
+        captions.mergeWithNext(at: 0)
+        #expect(captions[0].style == source.style)
+        #expect(Retimer.retime(source, text: "coś innego").style == source.style)
+        #expect(Retimer.setTimes(source, start: 5, end: 7).style == source.style)
+        let copy = try JSONDecoder().decode(Caption.self, from: JSONEncoder().encode(source))
+        #expect(copy == source)
+    }
+}

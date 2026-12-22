@@ -66,6 +66,7 @@ final class CaptionBurner: @unchecked Sendable {
     private static func render(
         _ caption: Caption, activeWord: Int?, style: SubtitleStyle, canvas: CGSize, space: CGColorSpace
     ) -> CIImage? {
+        let style = caption.style ?? style
         let layout = CaptionLayout(words: caption.words, style: style, canvas: canvas)
         let reach = CGFloat(style.outlineWidth + style.fontSize) * layout.scale
         let region = layout.bounds.insetBy(dx: -reach, dy: -reach)

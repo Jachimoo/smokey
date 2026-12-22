@@ -7,7 +7,18 @@ struct StyleInspector: View {
     private static let families = NSFontManager.shared.availableFontFamilies.filter { !$0.hasPrefix(".") }
 
     var body: some View {
+        @Bindable var model = model
         Form {
+            Section {
+                Picker("Zmieniaj styl", selection: $model.styleScope) {
+                    Text("Cały film").tag(StyleScope.film)
+                    Text("Ten napis").tag(StyleScope.caption)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .disabled(model.selectedCaption == nil)
+                scopeNote
+            }
             Section("Styl") {
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
                     ForEach(StylePreset.all) { PresetButton(preset: $0) }
@@ -17,7 +28,7 @@ struct StyleInspector: View {
                 Picker("Aktualne słowo", selection: binding(\.highlight)) {
                     ForEach(HighlightMode.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
-                if model.style.highlight != .none {
+                if model.editedStyle.highlight != .none {
                     ColorPicker("Kolor", selection: color(\.highlightColor))
                 }
             }
@@ -37,7 +48,7 @@ struct StyleInspector: View {
                 ColorPicker("Kolor obrysu", selection: color(\.outlineColor))
                 slider("Cień", \.shadow, 0...1)
                 Toggle("Tło", isOn: binding(\.backgroundEnabled))
-                if model.style.backgroundEnabled {
+                if model.editedStyle.backgroundEnabled {
                     Picker("Kształt tła", selection: binding(\.backgroundShape)) {
                         Text("Jeden blok").tag(BackgroundShape.block)
                         Text("Osobne wiersze").tag(BackgroundShape.lines)
@@ -47,6 +58,25 @@ struct StyleInspector: View {
             }
         }
         .formStyle(.grouped)
+    }
+
+    @ViewBuilder private var scopeNote: some View {
+        if let caption = model.selectedCaption {
+            if caption.style != nil {
+                HStack {
+                    Text(model.styleScope == .film ? "Zaznaczony napis ma własny styl i się nie zmieni." : "Własny styl napisu")
+                    Spacer()
+                    Button("Usuń własny") { model.resetCaptionStyle() }
+                        .help("Napis wróci do stylu filmu")
+                }
+                .font(.callout)
+                .foregroundStyle(.secondary)
+            } else if model.styleScope == .caption {
+                Text("Zmiany obejmą tylko „\(caption.text)”.").font(.callout).foregroundStyle(.secondary).lineLimit(2)
+            }
+        } else {
+            Text("Zaznacz napis na osi czasu, aby zmienić tylko jego styl.").font(.callout).foregroundStyle(.secondary)
+        }
     }
 
     private func slider(
@@ -59,12 +89,12 @@ struct StyleInspector: View {
     }
 
     private func binding<Value>(_ keyPath: WritableKeyPath<SubtitleStyle, Value>) -> Binding<Value> {
-        Binding(get: { model.style[keyPath: keyPath] }, set: { model.setStyle(keyPath, $0) })
+        Binding(get: { model.editedStyle[keyPath: keyPath] }, set: { model.setStyle(keyPath, $0) })
     }
 
     private func color(_ keyPath: WritableKeyPath<SubtitleStyle, RGBA>) -> Binding<Color> {
         Binding(
-            get: { Color(cgColor: model.style[keyPath: keyPath].cgColor) },
+            get: { Color(cgColor: model.editedStyle[keyPath: keyPath].cgColor) },
             set: { value in if let color = RGBA(value) { model.setStyle(keyPath, color) } })
     }
 }
@@ -73,7 +103,7 @@ struct PresetButton: View {
     @Environment(AppModel.self) private var model
     let preset: StylePreset
 
-    private var isActive: Bool { model.style == preset.style }
+    private var isActive: Bool { model.editedStyle == preset.style }
 
     var body: some View {
         Button {
@@ -129,12 +159,7 @@ struct WordSection: View {
         }
     }
 
-    private var current: WordHighlight {
-        if let own = model.highlightedWord?.highlight { return own }
-        let inherited = model.style.highlight
-        return WordHighlight(
-            mode: inherited == .none || inherited == .reveal ? .color : inherited, color: model.style.highlightColor)
-    }
+    private var current: WordHighlight { model.wordHighlight }
 
     private var mode: Binding<HighlightMode?> {
         Binding(

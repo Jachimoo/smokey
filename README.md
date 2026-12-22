@@ -25,13 +25,16 @@ Pierwsza transkrypcja pobiera model (1,6 GB) do `~/Library/Application Support/s
 
 1. Upuść w oknie plik MP4 lub MOV.
 2. Wybierz język i kliknij **Transkrybuj**.
-3. Popraw czasy na osi czasu pod filmem:
-   - przeciągnij krawędź napisu, aby wydłużyć go lub skrócić; sąsiedni napis ustępuje miejsca,
-   - przeciągnij środek napisu, aby przesunąć go w całości,
-   - przeciągnij granicę między słowami, aby zmienić moment podświetlenia,
-   - gładzikiem przewijasz i powiększasz oś (także ⌘ i kółko myszy).
-4. Popraw tekst: kliknij dwukrotnie napis na liście lub na osi czasu albo naciśnij Return.
-5. Wybierz jeden z czterech stylów (Latarnia, Neon, Kartka, Kino) albo ustaw własny.
+3. Wszystko poprawiasz na osi czasu pod filmem:
+   - **tekst:** kliknij dwukrotnie napis albo pojedyncze słowo i pisz. Tab przechodzi do następnego napisu, Return kończy, Esc cofa zmiany,
+   - **długość:** przeciągnij krawędź napisu; sąsiedni napis ustępuje miejsca,
+   - **położenie:** przeciągnij środek napisu,
+   - **moment podświetlenia:** przeciągnij granicę między słowami,
+   - **cięcie:** ustaw głowicę i naciśnij B; napis dzieli się na najbliższej granicy słów,
+   - **nowy napis:** kliknij dwukrotnie puste miejsce na torze napisów,
+   - **usuwanie:** zaznacz napis lub słowo i naciśnij Backspace.
+4. Gładzikiem przewijasz i powiększasz oś (także ⌘ i kółko myszy). Przycisk **Podział…** ustala, ile słów i linii ma mieć jeden napis.
+5. Wybierz jeden z czterech stylów (Latarnia, Neon, Kartka, Kino) albo ustaw własny. Przełącznik nad stylami decyduje, czy zmieniasz **Cały film**, czy tylko **Ten napis**. Napis z własnym stylem ma na osi znak palety.
 6. Aby wyróżnić jedno słowo, kliknij je na osi czasu i w sekcji **Wybrane słowo** ustaw rodzaj i kolor podświetlenia. Może działać tylko w chwili wypowiadania słowa albo przez cały napis.
 7. W menu **Eksportuj** wybierz MP4 z wypalonymi napisami lub SRT.
 
@@ -39,9 +42,14 @@ Pierwsza transkrypcja pobiera model (1,6 GB) do `~/Library/Application Support/s
 | --- | --- |
 | spacja | odtwórz lub wstrzymaj (poza edycją tekstu) |
 | ←, → | klatka wstecz, klatka dalej |
-| Return | popraw tekst zaznaczonego napisu |
+| ↑, ↓ | poprzedni, następny napis |
+| Return | popraw tekst zaznaczonego napisu lub słowa |
+| B lub ⌘B | przetnij napis przy głowicy |
+| Backspace | usuń zaznaczone słowo lub napis |
+| ⌘N | dodaj napis przy głowicy |
+| ⌘J | połącz z następnym |
 | ⌘[, ⌘] | zacznij lub zakończ napis w miejscu odtwarzania |
-| ⌘B, ⌘J | podziel napis, połącz z następnym |
+| Esc | odznacz |
 | ⌘O | otwórz film lub projekt |
 | ⌘S | zapisz projekt (JSON) |
 | ⌘E | eksportuj MP4 |
@@ -77,5 +85,5 @@ Pierwsza transkrypcja pobiera model (1,6 GB) do `~/Library/Application Support/s
 - Whisper czasem myli rzadkie słowa i może dopisać tekst w długiej ciszy lub muzyce.
 - Wczytywania modelu nie da się przerwać. Po anulowaniu kończy się w tle.
 - Czasy słów po zmianie tekstu są szacowane na podstawie długości słów.
-- Zmiana rozmiaru fontu nie dzieli napisów od nowa. Służy do tego przycisk **Podziel** pod listą.
+- Zmiana rozmiaru fontu nie dzieli napisów od nowa. Służy do tego **Podział…** nad osią czasu.
 - Aplikacja ma podpis lokalny. Na innym Macu Gatekeeper zablokuje pierwsze uruchomienie.
