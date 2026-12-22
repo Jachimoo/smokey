@@ -67,9 +67,9 @@ final class AppModel {
     // MARK: Odtwarzanie
 
     private func tick(_ time: Double) {
+        clock.isPlaying = player.rate != 0
         guard seekTarget == nil else { return }
         clock.time = time
-        clock.isPlaying = player.rate != 0
         updateActiveCaption()
     }
 

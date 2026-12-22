@@ -71,7 +71,7 @@ public struct CaptionLayout {
 
     public static func font(for style: SubtitleStyle, size: CGFloat) -> CTFont {
         let manager = NSFontManager.shared
-        let traits: NSFontTraitMask = style.bold ? .boldFontMask : []
+        let traits: NSFontTraitMask = style.bold ? [.boldFontMask, .unitalicFontMask] : .unitalicFontMask
         return manager.font(withFamily: style.fontFamily, traits: traits, weight: style.bold ? 9 : 5, size: size)
             ?? NSFont(name: style.fontFamily, size: size)
             ?? NSFont.systemFont(ofSize: size, weight: style.bold ? .bold : .regular)

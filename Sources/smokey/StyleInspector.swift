@@ -124,11 +124,16 @@ private struct PresetSample: NSViewRepresentable {
             let caption = Caption(
                 start: 0, end: 1,
                 words: [CaptionWord("Żółta", start: 0, end: 0.5), CaptionWord("łódź", start: 0.5, end: 1)])
-            let zoom = 3.4
-            let canvas = CGSize(width: bounds.width * zoom, height: bounds.height * zoom)
-            // Skala layoutu zależy od krótszego boku, a miniatura ma pokazać font w naturalnej proporcji.
-            sample.fontSize *= 1080 / canvas.height
-            sample.outlineWidth *= 1080 / canvas.height
+            // Miniatura pokazuje font w naturalnej proporcji, a pomniejsza go tylko, gdy tekst nie mieści się w wierszu.
+            var zoom = 3.4
+            var canvas = CGSize.zero
+            repeat {
+                canvas = CGSize(width: bounds.width * zoom, height: bounds.height * zoom)
+                sample.fontSize = style.fontSize * 1080 / canvas.height
+                sample.outlineWidth = style.outlineWidth * 1080 / canvas.height
+                zoom *= 1.1
+            } while CaptionLayout(words: caption.words, style: sample, canvas: canvas).lineCount > 1 && zoom < 12
+            zoom /= 1.1
             let content = CaptionLayers.layer(for: caption, style: sample, canvas: canvas, activeWord: 1)
             content.anchorPoint = .zero
             content.position = .zero

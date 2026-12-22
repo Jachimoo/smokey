@@ -7,8 +7,9 @@ struct ContentView: View {
 
     var body: some View {
         @Bindable var model = model
-        Group {
+        VStack(spacing: 0) {
             if model.videoURL == nil { WelcomeView(isTargeted: isTargeted) } else { EditorView() }
+            StatusBar()
         }
         .dropDestination(for: URL.self) { urls, _ in
             guard let url = urls.first, !model.isBusy else { return false }
@@ -17,7 +18,6 @@ struct ContentView: View {
         } isTargeted: {
             isTargeted = $0
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) { StatusBar() }
         .navigationTitle(model.videoURL?.lastPathComponent ?? "smokey")
         .toolbar { ToolbarView() }
         .alert(
