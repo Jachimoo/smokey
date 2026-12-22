@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/icon.png" width="160" alt="smokey app icon"></p>
+
 # smokey
 
 A native macOS app that adds captions to videos. Speech is recognized by a Whisper model running on your Mac. There are no accounts, paid APIs or telemetry. The network is used only to fetch dependencies when building and the model before the first transcription.
