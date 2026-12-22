@@ -29,7 +29,12 @@ final class AppModel {
     private(set) var exportedURL: URL?
     var segmentation = SegmentationOptions()
     var language: String? = "pl"
-    var selection: Caption.ID?
+    var selection: Caption.ID? { didSet { if selection != oldValue { selectedWord = nil } } }
+    private(set) var selectedWord: Int?
+    var editingID: Caption.ID?
+    private(set) var peaks: [Float] = []
+    /// Skala osi czasu w punktach na sekundę.
+    var timelineScale = 170.0
     var errorMessage: String?
 
     let clock = PlaybackClock()
@@ -42,6 +47,8 @@ final class AppModel {
     @ObservationIgnored private var projectURL: URL?
     @ObservationIgnored private var savedState: Snapshot?
     @ObservationIgnored private var textEdit: (baseline: Caption, registered: Bool)?
+    @ObservationIgnored private var drag: (baseline: [Caption], registered: Bool)?
+    @ObservationIgnored private var peaksTask: Task<Void, Never>?
     @ObservationIgnored private var lastStyleChange = Date.distantPast
     @ObservationIgnored private var seekTarget: Double?
     @ObservationIgnored private var isSeeking = false
@@ -117,6 +124,19 @@ final class AppModel {
         seek(to: captions[index].start + 0.001)
     }
 
+    func selectWord(_ word: Int, in id: Caption.ID) {
+        selection = id
+        guard let index = selectedIndex, captions[index].words.indices.contains(word) else { return }
+        if word != selectedWord { lastStyleChange = .distantPast }
+        selectedWord = word
+        if player.rate == 0 { seek(to: captions[index].highlightWindow(for: word).lowerBound + 0.001) }
+    }
+
+    func step(frames: Int) {
+        player.pause()
+        seek(to: clock.time + Double(frames) / Double(max(1, info?.frameRate ?? 30)))
+    }
+
     // MARK: Pliki
 
     static let videoTypes: [UTType] = [.mpeg4Movie, .quickTimeMovie]
@@ -182,11 +202,26 @@ final class AppModel {
             exportedURL = nil
             selection = nil
             textEdit = nil
+            editingID = nil
+            loadPeaks(url)
             history.removeAllActions()
             savedState = Snapshot(captions: captions, style: style)
             seek(to: 0)
         }
     }
+
+    private func loadPeaks(_ url: URL) {
+        peaks = []
+        peaksTask?.cancel()
+        peaksTask = Task {
+            let loaded = await Task.detached(priority: .utility) {
+                (try? await AudioExtractor.peaks(from: url, perSecond: Self.peaksPerSecond)) ?? []
+            }.value
+            if !Task.isCancelled, videoURL == url { peaks = loaded }
+        }
+    }
+
+    nonisolated static let peaksPerSecond = 100
 
     func saveProject(asNew: Bool = false) {
         endEditing()
@@ -352,6 +387,7 @@ final class AppModel {
     }
 
     private func registerUndo() {
+        lastStyleChange = .distantPast
         let snapshot = Snapshot(captions: captions, style: style)
         history.registerUndo(withTarget: self) { model in
             MainActor.assumeIsolated {
@@ -381,7 +417,10 @@ final class AppModel {
         NSApp.keyWindow ?? NSApp.mainWindow ?? NSApp.windows.first { $0.identifier?.rawValue == "main" }
     }
 
-    private func endEditing() { window?.makeFirstResponder(nil) }
+    func endEditing() {
+        window?.makeFirstResponder(nil)
+        editingID = nil
+    }
 
     func beginTextEdit(_ id: Caption.ID) {
         guard let caption = captions.first(where: { $0.id == id }) else { return }
@@ -406,8 +445,51 @@ final class AppModel {
 
     func setTimes(_ id: Caption.ID, start: Double? = nil, end: Double? = nil) {
         guard let index = captions.firstIndex(where: { $0.id == id }) else { return }
-        let caption = captions[index]
-        mutate { captions.setTimes(at: index, start: start ?? caption.start, end: end ?? caption.end, duration: duration) }
+        mutate { captions.resize(at: index, start: start, end: end, duration: duration) }
+    }
+
+    // MARK: Oś czasu
+
+    /// Każdy ruch liczy się od stanu sprzed przeciągnięcia, a całe przeciągnięcie to jeden krok cofania.
+    func beginDrag() {
+        endEditing()
+        drag = (captions, false)
+    }
+
+    func updateDrag(_ change: (inout [Caption]) -> Void) {
+        guard let drag else { return }
+        var updated = drag.baseline
+        change(&updated)
+        guard updated != captions else { return }
+        if !drag.registered {
+            registerUndo()
+            self.drag?.registered = true
+        }
+        captions = updated
+        updateActiveCaption()
+    }
+
+    func endDrag() { drag = nil }
+
+    var highlightedWord: CaptionWord? {
+        guard let index = selectedIndex, let word = selectedWord, captions[index].words.indices.contains(word)
+        else { return nil }
+        return captions[index].words[word]
+    }
+
+    func setHighlight(_ highlight: WordHighlight?) {
+        guard let index = selectedIndex, let word = selectedWord, captions[index].words.indices.contains(word),
+            captions[index].words[word].highlight != highlight
+        else { return }
+        registerContinuousUndo()
+        captions[index].words[word].highlight = highlight
+    }
+
+    func split(_ id: Caption.ID, beforeWord word: Int) {
+        guard let index = captions.firstIndex(where: { $0.id == id }) else { return }
+        endEditing()
+        mutate { captions.split(at: index, beforeWord: word) }
+        selectedWord = nil
     }
 
     func canSplit(_ id: Caption.ID) -> Bool {
@@ -420,6 +502,7 @@ final class AppModel {
             let word = captions.splitPoint(at: index, time: clock.time)
         else { return }
         mutate { captions.split(at: index, beforeWord: word) }
+        selectedWord = nil
     }
 
     func canMerge(_ id: Caption.ID) -> Bool { captions.last?.id != id }
@@ -428,6 +511,7 @@ final class AppModel {
         endEditing()
         guard let index = captions.firstIndex(where: { $0.id == id }), index + 1 < captions.count else { return }
         mutate { captions.mergeWithNext(at: index) }
+        selectedWord = nil
     }
 
     func delete(_ id: Caption.ID) {
@@ -444,13 +528,20 @@ final class AppModel {
         selection = nil
     }
 
-    func apply(_ preset: StylePreset) { mutate { style = preset.style } }
+    func apply(_ preset: StylePreset) {
+        endEditing()
+        mutate { style = preset.style }
+    }
 
     func setStyle<Value>(_ keyPath: WritableKeyPath<SubtitleStyle, Value>, _ value: Value) {
-        // Ciągły ruch suwaka to jeden krok cofania.
+        registerContinuousUndo()
+        style[keyPath: keyPath] = value
+    }
+
+    /// Ciągły ruch suwaka lub próbnika kolorów to jeden krok cofania.
+    private func registerContinuousUndo() {
         if Date().timeIntervalSince(lastStyleChange) > 0.7 { registerUndo() }
         lastStyleChange = Date()
-        style[keyPath: keyPath] = value
     }
 }
 

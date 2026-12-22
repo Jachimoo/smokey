@@ -14,21 +14,43 @@ rm -rf "$out"
 mkdir -p "$out"
 say -v "$voice" -o "$out/mowa.aiff" "Cześć, sprawdzamy polskie napisy. Żółta łódź płynie szybciej niż świerszcz. [[slnc 1500]] To już koniec, dziękuję za uwagę."
 
-run() {
+export_and_verify() {
   local kind=$1 file=$2 style=$3 result="$out/$1 – wyjście.mp4"
-  "$cli" sample "$kind" "$file" "$out/mowa.aiff"
-  "$cli" transcribe "$file" "$out/$kind.json" | tail -2
   "$cli" export "$file" "$out/$kind.json" "$result" "$style"
   "$cli" verify "$file" "$out/$kind.json" "$result" "$style"
   grep -q "Żółta łódź" "${result%.mp4}.srt" || { echo "BŁĄD: SRT bez polskiego tekstu"; exit 1; }
 }
 
-run landscape "$out/Żółta łódź.mp4" Latarnia
-run portrait "$out/Pionowy film.mov" Neon
-run hdr "$out/HDR.mov" Kartka
+wait_all() {
+  local failed=0
+  for pid in "$@"; do wait "$pid" || failed=1; done
+  [[ $failed == 0 ]] || { cat "$out"/*.log 2>/dev/null; echo "BŁĄD: test nie przeszedł" >&2; exit 1; }
+}
+
+kinds=(landscape portrait hdr)
+files=("$out/Żółta łódź.mp4" "$out/Pionowy film.mov" "$out/HDR.mov")
+styles=(Latarnia Neon Kartka)
+
+pids=()
+for i in 0 1 2; do "$cli" sample "${kinds[$i]}" "${files[$i]}" "$out/mowa.aiff" & pids+=($!); done
+"$cli" sample silent "$out/bez dźwięku.mp4" & pids+=($!)
+wait_all "${pids[@]}"
+
+# Po kolei: wszystkie transkrypcje korzystają z tego samego modelu i układu Neural Engine.
+for i in 0 1 2; do "$cli" transcribe "${files[$i]}" "$out/${kinds[$i]}.json" | tail -2; done
+
+# Własne podświetlenie słowa musi trafić do eksportu tak samo jak do podglądu.
+plutil -insert words.0.highlight -json \
+  '{"mode":"box","isPermanent":true,"color":{"red":0,"green":0.6,"blue":0.2,"alpha":1}}' "$out/landscape.json"
+
+pids=()
+for i in 0 1 2; do
+  export_and_verify "${kinds[$i]}" "${files[$i]}" "${styles[$i]}" > "$out/${kinds[$i]}.log" 2>&1 & pids+=($!)
+done
+wait_all "${pids[@]}"
+cat "$out"/{landscape,portrait,hdr}.log
 "$cli" patches "$out/HDR.mov" "$out/hdr – wyjście.mp4"
 
-"$cli" sample silent "$out/bez dźwięku.mp4"
 if message=$("$cli" transcribe "$out/bez dźwięku.mp4" "$out/silent.json" 2>&1); then
   echo "BŁĄD: film bez audio powinien zakończyć się błędem"; exit 1
 fi

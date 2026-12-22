@@ -43,50 +43,66 @@ struct CaptionRow: View {
     @FocusState private var isFocused: Bool
 
     private var isSelected: Bool { model.selection == caption.id }
+    private var isEditing: Bool { model.editingID == caption.id }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 6) {
-                TimeField(label: "Początek", value: caption.start) { model.setTimes(caption.id, start: $0) }
-                Text("–").foregroundStyle(.secondary)
-                TimeField(label: "Koniec", value: caption.end) { model.setTimes(caption.id, end: $0) }
+                Text(TimeText.format(caption.start))
+                Text("\(caption.end - caption.start, format: .number.precision(.fractionLength(1))) s")
+                    .foregroundStyle(.tertiary)
                 Spacer(minLength: 0)
                 if isSelected { actions }
             }
-            TextField("Tekst napisu", text: $draft, axis: .vertical)
-                .textFieldStyle(.plain)
-                .font(.body)
-                .focused($isFocused)
-                .onSubmit { isFocused = false }
+            .font(.caption.monospacedDigit())
+            .foregroundStyle(.secondary)
+            // Pole istnieje tylko podczas edycji, dzięki czemu poza nią spacja zawsze steruje odtwarzaniem.
+            if isEditing {
+                TextField("Tekst napisu", text: $draft, axis: .vertical)
+                    .textFieldStyle(.plain)
+                    .focused($isFocused)
+                    .onSubmit { model.editingID = nil }
+                    .onExitCommand { model.editingID = nil }
+                    .onAppear {
+                        draft = caption.text
+                        model.beginTextEdit(caption.id)
+                        isFocused = true
+                    }
+                    .onDisappear { model.endTextEdit() }
+            } else {
+                Text(caption.text)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(background, in: RoundedRectangle(cornerRadius: 8))
         .contentShape(Rectangle())
-        .onTapGesture { model.select(caption.id) }
+        .onTapGesture {
+            guard !isEditing else { return }
+            model.endEditing()
+            model.select(caption.id)
+        }
+        .simultaneousGesture(TapGesture(count: 2).onEnded { model.editingID = caption.id })
+        .help("Kliknij dwukrotnie, aby poprawić tekst")
         .contextMenu {
+            Button("Popraw tekst") {
+                model.select(caption.id)
+                model.editingID = caption.id
+            }
             Button("Podziel") { model.split(caption.id) }.disabled(!model.canSplit(caption.id))
             Button("Połącz z następnym") { model.mergeWithNext(caption.id) }.disabled(!model.canMerge(caption.id))
             Divider()
             Button("Usuń", role: .destructive) { model.delete(caption.id) }
         }
-        .onAppear { draft = caption.text }
         .onChange(of: caption.text) { _, text in
             // Podczas pisania różnią się tylko odstępami; inna treść oznacza podział, łączenie albo cofnięcie.
-            let typed = draft.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-            if !isFocused || typed != text { draft = text }
+            if draft.split(whereSeparator: \.isWhitespace).joined(separator: " ") != text { draft = text }
         }
-        .onChange(of: draft) { _, text in if isFocused { model.updateText(caption.id, text) } }
-        .onChange(of: isFocused) { _, focused in
-            if focused {
-                model.select(caption.id)
-                model.beginTextEdit(caption.id)
-            } else {
-                model.endTextEdit()
-                draft = model.captions.first { $0.id == caption.id }?.text ?? draft
-            }
-        }
+        .onChange(of: draft) { _, text in if isEditing { model.updateText(caption.id, text) } }
+        .onChange(of: isFocused) { _, focused in if !focused, isEditing { model.editingID = nil } }
     }
 
     private var background: Color {
@@ -96,6 +112,8 @@ struct CaptionRow: View {
 
     private var actions: some View {
         HStack(spacing: 8) {
+            Button("Popraw tekst", systemImage: "pencil") { model.editingID = caption.id }
+                .help("Popraw tekst (Return)")
             Button("Podziel", systemImage: "scissors") { model.split(caption.id) }
                 .disabled(!model.canSplit(caption.id))
                 .help("Podziel przy głowicy odtwarzania lub w połowie")
@@ -107,38 +125,6 @@ struct CaptionRow: View {
         }
         .labelStyle(.iconOnly)
         .buttonStyle(.borderless)
-    }
-}
-
-struct TimeField: View {
-    let label: String
-    let value: Double
-    let commit: (Double) -> Void
-    @State private var draft = ""
-    @FocusState private var isFocused: Bool
-
-    var body: some View {
-        TextField(label, text: $draft)
-            .textFieldStyle(.plain)
-            .font(.caption.monospacedDigit())
-            .foregroundStyle(isFocused ? .primary : .secondary)
-            .frame(width: 58)
-            .focused($isFocused)
-            .help("\(label) napisu, np. 0:04,50")
-            .accessibilityLabel(label)
-            .onSubmit { isFocused = false }
-            .onAppear { draft = TimeText.format(value) }
-            .onChange(of: value) { _, value in if !isFocused { draft = TimeText.format(value) } }
-            .onChange(of: isFocused) { _, focused in
-                guard !focused else { return }
-                if draft != TimeText.format(value), let parsed = TimeText.parse(draft) {
-                    commit(parsed)
-                    // Model może ograniczyć czas do sąsiadów i zostawić starą wartość.
-                    Task { @MainActor in draft = TimeText.format(value) }
-                } else {
-                    draft = TimeText.format(value)
-                }
-            }
     }
 }
 

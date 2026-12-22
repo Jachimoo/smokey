@@ -17,5 +17,6 @@ let package = Package(
         .executableTarget(name: "smokey", dependencies: ["SmokeyCore"]),
         .executableTarget(name: "smokey-cli", dependencies: ["SmokeyCore"]),
         .testTarget(name: "SmokeyCoreTests", dependencies: ["SmokeyCore"]),
+        .testTarget(name: "SmokeyAppTests", dependencies: ["smokey", "SmokeyCore"]),
     ]
 )

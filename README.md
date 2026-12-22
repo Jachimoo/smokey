@@ -25,13 +25,23 @@ Pierwsza transkrypcja pobiera model (1,6 GB) do `~/Library/Application Support/s
 
 1. Upuść w oknie plik MP4 lub MOV.
 2. Wybierz język i kliknij **Transkrybuj**.
-3. Popraw napisy na liście. Kliknięcie w napis przewija film. Tekst i czasy zmieniasz bezpośrednio w wierszu, a przyciski zaznaczonego napisu dzielą go, łączą z następnym i usuwają.
-4. Wybierz jeden z czterech stylów (Latarnia, Neon, Kartka, Kino) albo ustaw własny.
-5. W menu **Eksportuj** wybierz MP4 z wypalonymi napisami lub SRT.
+3. Popraw czasy na osi czasu pod filmem:
+   - przeciągnij krawędź napisu, aby wydłużyć go lub skrócić; sąsiedni napis ustępuje miejsca,
+   - przeciągnij środek napisu, aby przesunąć go w całości,
+   - przeciągnij granicę między słowami, aby zmienić moment podświetlenia,
+   - gładzikiem przewijasz i powiększasz oś (także ⌘ i kółko myszy).
+4. Popraw tekst: kliknij dwukrotnie napis na liście lub na osi czasu albo naciśnij Return.
+5. Wybierz jeden z czterech stylów (Latarnia, Neon, Kartka, Kino) albo ustaw własny.
+6. Aby wyróżnić jedno słowo, kliknij je na osi czasu i w sekcji **Wybrane słowo** ustaw rodzaj i kolor podświetlenia. Może działać tylko w chwili wypowiadania słowa albo przez cały napis.
+7. W menu **Eksportuj** wybierz MP4 z wypalonymi napisami lub SRT.
 
 | Skrót | Działanie |
 | --- | --- |
-| spacja | odtwórz lub wstrzymaj |
+| spacja | odtwórz lub wstrzymaj (poza edycją tekstu) |
+| ←, → | klatka wstecz, klatka dalej |
+| Return | popraw tekst zaznaczonego napisu |
+| ⌘[, ⌘] | zacznij lub zakończ napis w miejscu odtwarzania |
+| ⌘B, ⌘J | podziel napis, połącz z następnym |
 | ⌘O | otwórz film lub projekt |
 | ⌘S | zapisz projekt (JSON) |
 | ⌘E | eksportuj MP4 |
@@ -48,7 +58,7 @@ Pierwsza transkrypcja pobiera model (1,6 GB) do `~/Library/Application Support/s
 ./scripts/e2e.sh
 ```
 
-`test.sh` uruchamia testy jednostkowe. `e2e.sh` generuje filmy z polską mową (głos „Zosia” z `say`), przepuszcza je przez transkrypcję i eksport, a potem sprawdza na klatkach, czy napisy są widoczne, dobrze położone i zgodne z podglądem. Obejmuje wideo poziome, pionowe z obrotem w metadanych, HDR oraz film bez dźwięku.
+`test.sh` uruchamia testy jednostkowe i testy edytora, które wysyłają mysz i klawisze do niewidocznego okna. `e2e.sh` generuje filmy z polską mową (głos „Zosia” z `say`), przepuszcza je przez transkrypcję i eksport, a potem sprawdza na klatkach, czy napisy są widoczne, dobrze położone i zgodne z podglądem. Obejmuje wideo poziome, pionowe z obrotem w metadanych, HDR oraz film bez dźwięku.
 
 ## Budowa
 

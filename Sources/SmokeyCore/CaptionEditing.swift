@@ -175,6 +175,29 @@ public extension Array where Element == Caption {
         self[index] = Retimer.setTimes(self[index], start: start, end: end)
     }
 
+    /// Przeciąga krawędź napisu. Gdy wejdzie na sąsiada, sąsiad ustępuje miejsca do minimalnej długości.
+    mutating func resize(at index: Int, start: Double? = nil, end: Double? = nil, duration: Double) {
+        let shortest = 0.2
+        if let start {
+            let lower = index > 0 ? self[index - 1].start + shortest : 0
+            let time = Swift.max(Swift.min(start, self[index].end - shortest), lower)
+            guard time <= self[index].end - Retimer.minimumCaption else { return }
+            if index > 0, time < self[index - 1].end {
+                self[index - 1] = Retimer.setTimes(self[index - 1], start: self[index - 1].start, end: time)
+            }
+            self[index] = Retimer.setTimes(self[index], start: time, end: self[index].end)
+        }
+        if let end {
+            let upper = index + 1 < count ? self[index + 1].end - shortest : duration
+            let time = Swift.min(Swift.max(end, self[index].start + shortest), upper)
+            guard time >= self[index].start + Retimer.minimumCaption else { return }
+            if index + 1 < count, time > self[index + 1].start {
+                self[index + 1] = Retimer.setTimes(self[index + 1], start: time, end: self[index + 1].end)
+            }
+            self[index] = Retimer.setTimes(self[index], start: self[index].start, end: time)
+        }
+    }
+
     /// Przesuwa cały napis, zatrzymując go na sąsiadach.
     mutating func move(at index: Int, start: Double, duration: Double) {
         let length = self[index].end - self[index].start

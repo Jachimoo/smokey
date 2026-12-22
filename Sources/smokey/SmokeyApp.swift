@@ -10,10 +10,10 @@ struct SmokeyApp: App {
         Window("smokey", id: "main") {
             ContentView()
                 .environment(model)
-                .frame(minWidth: 1040, minHeight: 620)
+                .frame(minWidth: 1040, minHeight: 700)
                 .onOpenURL { model.open($0) }
         }
-        .defaultSize(width: 1280, height: 780)
+        .defaultSize(width: 1280, height: 860)
         .commands { AppCommands(model: model) }
     }
 }
@@ -21,14 +21,27 @@ struct SmokeyApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            let space = event.charactersIgnoringModifiers == " "
-            let plain = event.modifierFlags.intersection([.command, .option, .control]).isEmpty
-            guard space, plain, AppModel.shared.videoURL != nil, event.window?.attachedSheet == nil,
-                event.window is NSPanel == false, !(event.window?.firstResponder is NSText)
-            else { return event }
-            AppModel.shared.togglePlayback()
-            return nil
+            MainActor.assumeIsolated { Self.handleKey(event) == nil } ? nil : event
         }
+    }
+
+    @MainActor static func handleKey(_ event: NSEvent) -> NSEvent? {
+        let model = AppModel.shared
+        let plain = event.modifierFlags.intersection([.command, .option, .control]).isEmpty
+        // Panele, takie jak próbnik kolorów, przepuszczają skróty; okna zapisu i pola tekstowe nie.
+        guard plain, model.videoURL != nil, model.editingID == nil, NSApp.modalWindow == nil, event.window?.attachedSheet == nil,
+            !(event.window?.firstResponder is NSText), !(event.window is NSSavePanel)
+        else { return event }
+        switch event.keyCode {
+        case 49: if !event.isARepeat { model.togglePlayback() }
+        case 123: model.step(frames: -1)
+        case 124: model.step(frames: 1)
+        case 36:
+            guard let selection = model.selection else { return event }
+            model.editingID = selection
+        default: return event
+        }
+        return nil
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
@@ -64,6 +77,19 @@ struct AppCommands: Commands {
             Button("Eksportuj napisy SRT…") { model.exportSRT() }
                 .keyboardShortcut("e", modifiers: [.command, .shift])
                 .disabled(model.captions.isEmpty)
+        }
+        CommandMenu("Napis") {
+            Button("Zacznij w miejscu odtwarzania") {
+                if let id = model.selection { model.setTimes(id, start: model.clock.time) }
+            }
+            .keyboardShortcut("[")
+            Button("Zakończ w miejscu odtwarzania") {
+                if let id = model.selection { model.setTimes(id, end: model.clock.time) }
+            }
+            .keyboardShortcut("]")
+            Divider()
+            Button("Podziel") { if let id = model.selection { model.split(id) } }.keyboardShortcut("b")
+            Button("Połącz z następnym") { if let id = model.selection { model.mergeWithNext(id) } }.keyboardShortcut("j")
         }
         CommandGroup(replacing: .undoRedo) {
             Button("Cofnij") { model.undo() }.keyboardShortcut("z")

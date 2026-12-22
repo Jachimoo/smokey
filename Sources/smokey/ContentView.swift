@@ -98,14 +98,20 @@ struct EditorView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        HSplitView {
-            CaptionListView().frame(minWidth: 300, idealWidth: 350, maxWidth: 520)
-            VStack(spacing: 0) {
+        VStack(spacing: 0) {
+            HSplitView {
+                CaptionListView().frame(minWidth: 280, idealWidth: 320, maxWidth: 480)
                 PreviewView()
-                TransportBar()
+                    .onTapGesture {
+                        model.endEditing()
+                        model.togglePlayback()
+                    }
+                    .frame(minWidth: 380, maxWidth: .infinity, maxHeight: .infinity)
+                StyleInspector().frame(minWidth: 260, idealWidth: 280, maxWidth: 340)
             }
-            .frame(minWidth: 380, maxWidth: .infinity, maxHeight: .infinity)
-            StyleInspector().frame(minWidth: 260, idealWidth: 280, maxWidth: 340)
+            Divider()
+            TransportBar()
+            TimelineView().frame(height: TimelineNSView.height)
         }
     }
 }
@@ -114,26 +120,37 @@ struct TransportBar: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        HStack(spacing: 12) {
+        @Bindable var model = model
+        HStack(spacing: 14) {
             Button {
+                model.endEditing()
                 model.togglePlayback()
             } label: {
-                Image(systemName: model.clock.isPlaying ? "pause.fill" : "play.fill").frame(width: 18)
+                Image(systemName: model.clock.isPlaying ? "pause.fill" : "play.fill")
+                    .font(.title3)
+                    .frame(width: 26, height: 22)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
             .help("Odtwórz lub wstrzymaj (spacja)")
             .accessibilityLabel(model.clock.isPlaying ? "Wstrzymaj" : "Odtwórz")
-            Slider(
-                value: Binding(get: { min(model.clock.time, model.duration) }, set: { model.seek(to: $0) }),
-                in: 0...max(0.1, model.duration)
-            )
-            .accessibilityLabel("Pozycja w filmie")
             Text("\(TimeText.format(model.clock.time)) / \(TimeText.format(model.duration))")
                 .font(.callout.monospacedDigit())
                 .foregroundStyle(.secondary)
+            Spacer()
+            Image(systemName: "minus.magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+            Slider(
+                value: Binding(get: { log2(model.timelineScale) }, set: { model.timelineScale = pow(2, $0) }),
+                in: log2(TimelineNSView.scaleRange.lowerBound)...log2(TimelineNSView.scaleRange.upperBound)
+            )
+            .controlSize(.small)
+            .frame(width: 130)
+            .help("Powiększenie osi czasu. Możesz też rozsunąć palce na gładziku.")
+            .accessibilityLabel("Powiększenie osi czasu")
+            Image(systemName: "plus.magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 10)
+        .padding(.vertical, 7)
     }
 }
 
@@ -179,13 +196,5 @@ enum TimeText {
     static func format(_ seconds: Double) -> String {
         let total = Int((max(0, seconds) * 100).rounded())
         return String(format: "%d:%02d,%02d", total / 6000, total / 100 % 60, total % 100)
-    }
-
-    static func parse(_ text: String) -> Double? {
-        let parts = text.replacingOccurrences(of: ",", with: ".").split(separator: ":").map {
-            Double($0.trimmingCharacters(in: .whitespaces))
-        }
-        guard (1...3).contains(parts.count), parts.allSatisfy({ $0 != nil && $0! >= 0 && $0!.isFinite }) else { return nil }
-        return parts.reduce(0) { $0 * 60 + $1! }
     }
 }

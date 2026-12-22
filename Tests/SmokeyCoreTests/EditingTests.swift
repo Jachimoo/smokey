@@ -180,6 +180,23 @@ private func expectValid(_ caption: Caption, _ comment: Comment? = nil) {
         #expect(Retimer.moveWordStart(source, index: 0, to: 1.5) == source)
     }
 
+    @Test func resizingPushesNeighbour() {
+        let source = [caption("raz dwa", start: 0), caption("trzy cztery", start: 1.0), caption("pięć", start: 5)]
+        for end in [-3.0, 0.5, 1.4, 1.9, 99] {
+            var captions = source
+            captions.resize(at: 0, end: end, duration: 10)
+            for (a, b) in zip(captions, captions.dropFirst()) { #expect(a.end <= b.start + 1e-9, "\(end)") }
+            captions.forEach { expectValid($0, "\(end)") }
+            #expect(captions[2] == source[2])
+        }
+        var captions = source
+        captions.resize(at: 1, start: 0.6, duration: 10)
+        #expect(captions[0].end == 0.6 && captions[1].start == 0.6)
+        captions.resize(at: 2, end: 99, duration: 10)
+        #expect(captions[2].end == 10)
+        captions.forEach { expectValid($0) }
+    }
+
     @Test func moveStopsAtNeighbours() {
         var captions = [caption("raz", start: 0), caption("dwa", start: 2), caption("trzy", start: 5)]
         let length = captions[1].end - captions[1].start

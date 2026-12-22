@@ -30,7 +30,6 @@ final class PreviewNSView: NSView {
         playerLayer = AVPlayerLayer(player: player)
         super.init(frame: .zero)
         let root = CALayer()
-        root.backgroundColor = NSColor.black.cgColor
         root.masksToBounds = true
         layer = root
         wantsLayer = true
@@ -60,9 +59,9 @@ final class PreviewNSView: NSView {
         super.layout()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        playerLayer.frame = bounds
         if let canvas = content?.canvas, bounds.width > 0, bounds.height > 0 {
-            let rect = AVMakeRect(aspectRatio: canvas, insideRect: bounds)
+            let rect = AVMakeRect(aspectRatio: canvas, insideRect: bounds.insetBy(dx: 12, dy: 12))
+            playerLayer.frame = rect
             overlay.bounds = CGRect(origin: .zero, size: canvas)
             overlay.position = rect.origin
             overlay.setAffineTransform(CGAffineTransform(scaleX: rect.width / canvas.width, y: rect.height / canvas.height))
