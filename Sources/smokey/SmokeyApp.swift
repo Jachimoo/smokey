@@ -103,6 +103,12 @@ struct AppCommands: Commands {
             Button("Cut at Playhead") { model.cut() }.keyboardShortcut("b").disabled(!model.canCut)
             Button("Merge with Next") { if let id = model.selection { model.mergeWithNext(id) } }.keyboardShortcut("j")
         }
+        CommandGroup(before: .toolbar) {
+            Button("Zoom In") { model.stepZoom(1) }.keyboardShortcut("+")
+            Button("Zoom Out") { model.stepZoom(-1) }.keyboardShortcut("-")
+            Button("Fit in Window") { model.previewZoom = nil }.keyboardShortcut("0")
+            Divider()
+        }
         CommandGroup(replacing: .undoRedo) {
             Button("Undo") { model.undo() }.keyboardShortcut("z")
             Button("Redo") { model.redo() }.keyboardShortcut("z", modifiers: [.command, .shift])

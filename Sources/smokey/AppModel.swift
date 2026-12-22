@@ -47,6 +47,8 @@ final class AppModel {
             styleScope = selectedCaption?.style == nil ? .film : .caption
         }
     }
+    /// The size of the preview relative to the video's pixels, or nil to fit the window.
+    var previewZoom: Double?
     var styleScope = StyleScope.film { didSet { lastStyleChange = .distantPast } }
     private(set) var selectedWord: Int?
     private(set) var editing: TextEditing?
@@ -90,6 +92,16 @@ final class AppModel {
     var canvas: CGSize { info?.displaySize ?? CGSize(width: 1920, height: 1080) }
     var selectedIndex: Int? { captions.firstIndex { $0.id == selection } }
     var selectedCaption: Caption? { selectedIndex.map { captions[$0] } }
+
+    /// Set by the preview, which alone knows the size that fits the window.
+    @ObservationIgnored var shownZoom: () -> Double = { 1 }
+
+    func stepZoom(_ direction: Int) {
+        let shown = previewZoom ?? shownZoom()
+        let levels = PreviewNSView.zoomLevels
+        let next = direction > 0 ? levels.first { $0 > shown + 0.001 } : levels.last { $0 < shown - 0.001 }
+        if let next { previewZoom = next }
+    }
 
     // MARK: Playback
 

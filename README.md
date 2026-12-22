@@ -35,7 +35,8 @@ The first transcription downloads the model (1.6 GB) to `~/Library/Application S
    - **deleting:** select a caption or a word and press Backspace.
 4. Scroll and zoom the timeline with the trackpad (or ⌘ and the mouse wheel). **Split…** sets how many words and lines one caption can have.
 5. Place captions directly on the video: drag one to move it, or drag the round handle to rotate it. It catches at the center and at right angles; hold Shift to rotate in 15° steps. The text always stays inside the frame. The **Position** section has the same settings as sliders.
-6. Pick one of the four styles (Lantern, Neon, Paper, Cinema) or make your own. The switch above the styles decides whether changes, including the position, apply to the **Whole video** or only to **This caption**. A caption with its own style has a palette icon on the timeline.
+   The menu next to the time sets the preview size: **Fit** or 12.5% to 200%. A preview larger than the window moves when you scroll or drag beside the caption.
+6. Pick one of the 14 styles or make your own. A style keeps the position you set by hand. The switch above the styles decides whether changes, including the position, apply to the **Whole video** or only to **This caption**. A caption with its own style has a palette icon on the timeline.
 7. To make one word stand out, click it on the timeline and set its highlight and color under **Selected word**. The highlight can show only while the word is spoken or for the whole caption.
 8. Choose MP4 with burned-in captions or SRT from the **Export** menu.
 
@@ -55,6 +56,7 @@ The first transcription downloads the model (1.6 GB) to `~/Library/Application S
 | ⌘S | save the project (JSON) |
 | ⌘E | export MP4 |
 | ⇧⌘E | export SRT |
+| ⌘+, ⌘−, ⌘0 | preview larger, smaller, fit |
 | ⌘Z, ⇧⌘Z | undo, redo |
 
 ## Languages

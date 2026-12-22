@@ -13,6 +13,8 @@ public struct CaptionLayout {
 
     public let words: [Word]
     public let lineCount: Int
+    /// Padded word rectangles that never touch, for a background under each word.
+    public var wordBounds: [CGRect] { words.map { $0.box.insetBy(dx: -$0.box.height * 0.13, dy: $0.box.height * 0.03) } }
     public let bounds: CGRect
     /// Padded line rectangles, for a background that follows the length of each line.
     public let lineBounds: [CGRect]
@@ -48,7 +50,7 @@ public struct CaptionLayout {
         let descent = max(CTFontGetDescent(font), -accents.minY + size * 0.04)
         let lineHeight = (ascent + descent) * 1.12
         let space = max(size * 0.24, Self.width(of: " ", font: font)) + CGFloat(style.outlineWidth) * scale * 0.5
-            + (style.highlight == .box ? size * 0.12 : 0)
+            + (style.backgroundEnabled && style.backgroundShape == .words ? size * 0.26 : style.highlight == .box ? size * 0.12 : 0)
 
         // Near a side edge the lines get shorter, because a full-width block could not move sideways at all.
         let side = min(max(2 * min(style.horizontalPosition, 1 - style.horizontalPosition), 0.5), 1)

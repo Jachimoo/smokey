@@ -261,6 +261,48 @@ struct EditorTests {
         model.player.pause()
     }
 
+    @Test func previewZoomsAndPans() async throws {
+        let preview = try #require(Self.find(PreviewNSView.self, in: window.contentView!))
+        let playerLayer = try #require(preview.layer?.sublayers?.first { $0 is AVPlayerLayer })
+        let scale = window.backingScaleFactor
+        let fitted = playerLayer.frame
+        #expect(preview.bounds.contains(fitted))
+        for level in PreviewNSView.zoomLevels {
+            model.previewZoom = level
+            try await settle()
+            #expect(abs(playerLayer.frame.width - model.canvas.width * level / scale) < 0.5, "\(level)")
+            #expect(abs(playerLayer.frame.midX - preview.bounds.midX) < 0.5)
+        }
+        model.previewZoom = 1
+        model.stepZoom(1)
+        #expect(model.previewZoom == 1.5)
+        model.stepZoom(-1)
+        #expect(model.previewZoom == 1)
+
+        // The test video is small, so an oversized level stands in for a large one.
+        model.previewZoom = 20
+        model.select(model.captions[1].id)
+        try await settle()
+        let time = model.clock.time
+        model.apply(StylePreset.all[6])
+        let middle = playerLayer.frame
+        let corner = CGPoint(x: 20, y: preview.bounds.maxY - 20)
+        try press(preview, corner, CGPoint(x: corner.x + 50, y: corner.y - 30))
+        try await settle()
+        #expect(abs(playerLayer.frame.minX - middle.minX - 50) < 0.5 && abs(playerLayer.frame.minY - middle.minY + 30) < 0.5)
+        #expect(model.player.rate == 0, "panning does not start playback")
+        try press(preview, corner, CGPoint(x: corner.x + 9000, y: corner.y))
+        try await settle()
+        #expect(abs(playerLayer.frame.minX) < 0.5, "the edge of the video stops at the edge of the view")
+
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(time > 2 && model.clock.time == time, "styles and panning leave the playhead alone")
+
+        model.previewZoom = nil
+        try await settle()
+        #expect(playerLayer.frame == fitted)
+    }
+
     @Test func captionsAreAccessible() async throws {
         let elements = (timeline.accessibilityChildren() ?? []).compactMap { $0 as? NSAccessibilityElement }
         #expect(elements.map { $0.accessibilityLabel() } == ["raz dwa trzy", "cztery pięć"])

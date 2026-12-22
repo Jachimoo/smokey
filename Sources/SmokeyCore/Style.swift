@@ -25,7 +25,7 @@ public enum HighlightMode: String, Codable, CaseIterable, Sendable {
 }
 
 public enum BackgroundShape: String, Codable, CaseIterable, Sendable {
-    case block, lines
+    case block, lines, words
 }
 
 /// Sizes assume a frame whose shorter side is 1080 and scale with the resolution.
@@ -131,6 +131,72 @@ public struct StylePreset: Identifiable, Sendable {
                 fontFamily: "Gill Sans", bold: false, fontSize: 66, textColor: RGBA(hex: 0xFFF3CF),
                 outlineColor: RGBA(hex: 0x14100A), outlineWidth: 2.5, verticalPosition: 0.11, highlight: .reveal,
                 highlightColor: RGBA(hex: 0xFFF3CF), shadow: 0.9)),
+        StylePreset(
+            name: "Headline",
+            style: SubtitleStyle(
+                fontFamily: "Impact", bold: false, fontSize: 92, uppercase: true, textColor: RGBA(hex: 0xFFFFFF),
+                outlineColor: RGBA(hex: 0x000000), outlineWidth: 8, verticalPosition: 0.3, highlight: .color,
+                highlightColor: RGBA(hex: 0xFFE600), shadow: 0.5)),
+        StylePreset(
+            name: "Classic",
+            style: SubtitleStyle(
+                fontFamily: "Helvetica Neue", bold: false, fontSize: 56, textColor: RGBA(hex: 0xFFFFFF),
+                outlineColor: RGBA(hex: 0x000000), outlineWidth: 0, backgroundEnabled: true,
+                backgroundColor: RGBA(hex: 0x000000, alpha: 0.72), verticalPosition: 0.1, highlight: .none,
+                highlightColor: RGBA(hex: 0xFFD83D), backgroundShape: .lines)),
+        StylePreset(
+            name: "Stickers",
+            style: SubtitleStyle(
+                fontFamily: "Avenir Next Condensed", bold: true, fontSize: 80, uppercase: true,
+                textColor: RGBA(hex: 0xFFFFFF), outlineColor: RGBA(hex: 0x17181C), outlineWidth: 0,
+                backgroundEnabled: true, backgroundColor: RGBA(hex: 0x17181C), verticalPosition: 0.28,
+                highlight: .box, highlightColor: RGBA(hex: 0xFF4B33), backgroundShape: .words, shadow: 0.3)),
+        StylePreset(
+            name: "Bubble",
+            style: SubtitleStyle(
+                fontFamily: "Trebuchet MS", bold: true, fontSize: 60, textColor: RGBA(hex: 0xFFFFFF),
+                outlineColor: RGBA(hex: 0x0B4FD6), outlineWidth: 0, backgroundEnabled: true,
+                backgroundColor: RGBA(hex: 0x1F6FF2), verticalPosition: 0.18, highlight: .color,
+                highlightColor: RGBA(hex: 0xFFE873), shadow: 0.4)),
+        StylePreset(
+            name: "News",
+            style: SubtitleStyle(
+                fontFamily: "PT Sans Narrow", bold: true, fontSize: 72, uppercase: true, textColor: RGBA(hex: 0xFFFFFF),
+                outlineColor: RGBA(hex: 0xB3121D), outlineWidth: 0, backgroundEnabled: true,
+                backgroundColor: RGBA(hex: 0xB3121D), verticalPosition: 0.12, highlight: .box,
+                highlightColor: RGBA(hex: 0x14213D), backgroundShape: .lines)),
+        StylePreset(
+            name: "Typewriter",
+            style: SubtitleStyle(
+                fontFamily: "American Typewriter", bold: false, fontSize: 60, textColor: RGBA(hex: 0x2B2622),
+                outlineColor: RGBA(hex: 0x2B2622), outlineWidth: 0, backgroundEnabled: true,
+                backgroundColor: RGBA(hex: 0xEFE3C8), verticalPosition: 0.15, highlight: .color,
+                highlightColor: RGBA(hex: 0xB3261E), backgroundShape: .words, shadow: 0.35)),
+        StylePreset(
+            name: "Terminal",
+            style: SubtitleStyle(
+                fontFamily: "Menlo", bold: true, fontSize: 52, textColor: RGBA(hex: 0x5CFF8A),
+                outlineColor: RGBA(hex: 0x07130B), outlineWidth: 0, backgroundEnabled: true,
+                backgroundColor: RGBA(hex: 0x07130B, alpha: 0.9), verticalPosition: 0.15, highlight: .reveal,
+                highlightColor: RGBA(hex: 0x5CFF8A))),
+        StylePreset(
+            name: "Magazine",
+            style: SubtitleStyle(
+                fontFamily: "Bodoni 72", bold: true, fontSize: 82, textColor: RGBA(hex: 0xFFFFFF),
+                outlineColor: RGBA(hex: 0x1A0F14), outlineWidth: 3.5, verticalPosition: 0.2, highlight: .marker,
+                highlightColor: RGBA(hex: 0xC2185B), shadow: 1)),
+        StylePreset(
+            name: "Handwriting",
+            style: SubtitleStyle(
+                fontFamily: "Bradley Hand", bold: true, fontSize: 82, textColor: RGBA(hex: 0xFFFFFF),
+                outlineColor: RGBA(hex: 0x20303A), outlineWidth: 4, verticalPosition: 0.2, highlight: .color,
+                highlightColor: RGBA(hex: 0x8DE8FF), shadow: 0.6)),
+        StylePreset(
+            name: "Candy",
+            style: SubtitleStyle(
+                fontFamily: "Marker Felt", bold: true, fontSize: 84, textColor: RGBA(hex: 0xF0358B),
+                outlineColor: RGBA(hex: 0xFFFFFF), outlineWidth: 9, verticalPosition: 0.3, highlight: .color,
+                highlightColor: RGBA(hex: 0x0087C9), shadow: 0.5)),
     ]
 }
 

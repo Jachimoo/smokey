@@ -29,9 +29,9 @@ wait_all() {
 
 kinds=(landscape portrait hdr)
 files=("$out/Żółta łódź.mp4" "$out/Portrait video.mov" "$out/HDR.mov")
-styles=(Lantern@0.3,0.7,-20 Neon Paper@0.7,0.4,35)
+styles=(Lantern@0.3,0.7,-20 Headline Stickers@0.7,0.4,35)
 # The first caption of every video has its own style.
-first_styles=(Neon Paper@0.5,0.5,90 Cinema)
+first_styles=(Typewriter Paper@0.5,0.5,90 Magazine)
 
 pids=()
 for i in 0 1 2; do "$cli" sample "${kinds[$i]}" "${files[$i]}" "$out/speech.aiff" & pids+=($!); done

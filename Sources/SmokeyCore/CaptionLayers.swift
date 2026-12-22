@@ -19,9 +19,14 @@ public enum CaptionLayers {
         }
 
         if style.backgroundEnabled {
-            let radius = min((style.backgroundShape == .lines ? 8 : 18) * layout.scale, layout.bounds.height / 2)
+            let radius = min((style.backgroundShape == .block ? 18 : 8) * layout.scale, layout.bounds.height / 2)
+            let rectangles = switch style.backgroundShape {
+            case .block: [layout.bounds]
+            case .lines: layout.lineBounds
+            case .words: layout.wordBounds
+            }
             let path = CGMutablePath()
-            for rect in style.backgroundShape == .lines ? layout.lineBounds : [layout.bounds] {
+            for rect in rectangles {
                 path.addRoundedRect(in: rect, cornerWidth: radius, cornerHeight: radius)
             }
             root.addSublayer(
@@ -32,8 +37,10 @@ public enum CaptionLayers {
         for word in layout.words {
             switch looks[word.index].mode {
             case .box:
-                let box = word.box.insetBy(dx: -word.box.height * 0.12, dy: 0)
-                let radius = box.height * 0.18
+                let isTile = style.backgroundEnabled && style.backgroundShape == .words
+                let box = isTile
+                    ? layout.wordBounds[word.index] : word.box.insetBy(dx: -word.box.height * 0.12, dy: 0)
+                let radius = isTile ? 8 * layout.scale : box.height * 0.18
                 root.addSublayer(
                     shape(
                         CGPath(roundedRect: box, cornerWidth: radius, cornerHeight: radius, transform: nil),

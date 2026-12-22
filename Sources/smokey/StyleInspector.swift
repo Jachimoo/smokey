@@ -20,7 +20,7 @@ struct StyleInspector: View {
                 scopeNote
             }
             Section("Style") {
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 8) {
                     ForEach(StylePreset.all) { PresetButton(preset: $0) }
                 }
             }
@@ -65,6 +65,7 @@ struct StyleInspector: View {
                     Picker("Background shape", selection: binding(\.backgroundShape)) {
                         Text("One block").tag(BackgroundShape.block)
                         Text("Separate lines").tag(BackgroundShape.lines)
+                        Text("Separate words").tag(BackgroundShape.words)
                     }
                     ColorPicker("Background color", selection: color(\.backgroundColor))
                 }
@@ -128,16 +129,16 @@ struct PresetButton: View {
                 Image(nsImage: PresetSample.image(for: preset))
                     .resizable()
                     .scaledToFit()
-                    .padding(.horizontal, 4)
+                    .padding(.horizontal, 3)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 46)
+                    .frame(height: 38)
                     .background(Color(red: 0.33, green: 0.42, blue: 0.47))
                     .clipShape(RoundedRectangle(cornerRadius: 7))
                     .overlay {
                         RoundedRectangle(cornerRadius: 7)
                             .strokeBorder(isActive ? Color.accentColor : .clear, lineWidth: 2)
                     }
-                Text(preset.title).font(.caption)
+                Text(preset.title).font(.caption).lineLimit(1).minimumScaleFactor(0.8)
             }
             .contentShape(Rectangle())
         }
@@ -228,6 +229,16 @@ extension StylePreset {
         case "Neon": String(localized: "Neon")
         case "Paper": String(localized: "Paper")
         case "Cinema": String(localized: "Cinema")
+        case "Headline": String(localized: "Headline")
+        case "Classic": String(localized: "Classic")
+        case "Stickers": String(localized: "Stickers")
+        case "Bubble": String(localized: "Bubble")
+        case "News": String(localized: "News")
+        case "Typewriter": String(localized: "Typewriter")
+        case "Terminal": String(localized: "Terminal")
+        case "Magazine": String(localized: "Magazine")
+        case "Handwriting": String(localized: "Handwriting")
+        case "Candy": String(localized: "Candy")
         default: name
         }
     }

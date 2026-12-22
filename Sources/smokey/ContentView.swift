@@ -185,6 +185,17 @@ struct TransportBar: View {
                 .font(.callout.monospacedDigit())
                 .foregroundStyle(.secondary)
                 .fixedSize()
+            Picker("Preview size", selection: $model.previewZoom) {
+                Text("Fit").tag(Double?.none)
+                Divider()
+                ForEach(PreviewNSView.zoomLevels, id: \.self) { level in
+                    Text(verbatim: level.formatted(.percent.precision(.fractionLength(0...1)))).tag(Double?.some(level))
+                }
+            }
+            .labelsHidden()
+            .controlSize(.small)
+            .fixedSize()
+            .help("Preview size. At 100% one pixel of the video is one pixel of the screen.")
             Spacer()
             EditTools()
             Spacer()

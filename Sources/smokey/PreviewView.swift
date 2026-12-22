@@ -9,6 +9,7 @@ struct PreviewView: NSViewRepresentable {
 
     func updateNSView(_ view: PreviewNSView, context: Context) {
         let caption = model.captions.first { $0.id == model.activeCaptionID }
+        view.zoom = model.previewZoom
         view.show(
             PreviewNSView.Content(
                 caption: caption, word: caption?.activeWordIndex(at: model.clock.time), style: model.style,
@@ -27,6 +28,8 @@ final class PreviewNSView: NSView {
         var isSelected: Bool
         var isPlaying: Bool
     }
+
+    static let zoomLevels = [0.125, 0.25, 0.5, 1, 1.5, 2]
 
     private enum Part { case caption, handle }
 
@@ -49,6 +52,18 @@ final class PreviewNSView: NSView {
     private var video = CGRect.zero
     private var hovered: Part?
     private var gesture: Gesture?
+    /// The point of the video in the middle of the view, from 0 to 1.
+    private var focus = CGPoint(x: 0.5, y: 0.5)
+    private var pan: (start: CGPoint, focus: CGPoint, hasMoved: Bool)?
+    private var pinch: CGFloat = 0
+
+    var zoom: Double? {
+        didSet {
+            guard zoom != oldValue else { return }
+            if zoom == nil { focus = CGPoint(x: 0.5, y: 0.5) }
+            needsLayout = true
+        }
+    }
 
     init(model: AppModel) {
         self.model = model
@@ -78,6 +93,12 @@ final class PreviewNSView: NSView {
                 owner: self))
     }
 
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard window != nil else { return }
+        model.shownZoom = { [weak self] in self?.effectiveZoom ?? 1 }
+    }
+
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -105,13 +126,47 @@ final class PreviewNSView: NSView {
         super.layout()
         guard let canvas = content?.canvas, bounds.width > 0, bounds.height > 0 else { return }
         withoutAnimation {
-            video = AVMakeRect(aspectRatio: canvas, insideRect: bounds.insetBy(dx: 12, dy: 12))
+            video = videoRect(canvas)
             playerLayer.frame = video
             overlay.bounds = CGRect(origin: .zero, size: canvas)
             overlay.position = video.origin
             overlay.setAffineTransform(CGAffineTransform(scaleX: video.width / canvas.width, y: video.height / canvas.height))
             updateControls()
         }
+    }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        needsLayout = true
+    }
+
+    private var fitScale: CGFloat {
+        guard let canvas = content?.canvas else { return 1 }
+        return AVMakeRect(aspectRatio: canvas, insideRect: bounds.insetBy(dx: 12, dy: 12)).width / canvas.width
+    }
+
+    /// How large the video is now relative to its pixels, also when it fits the window.
+    var effectiveZoom: Double { zoom ?? Double(fitScale * (window?.backingScaleFactor ?? 2)) }
+
+    private func videoRect(_ canvas: CGSize) -> CGRect {
+        let scale = zoom.map { CGFloat($0) / (window?.backingScaleFactor ?? 2) } ?? fitScale
+        let size = CGSize(width: canvas.width * scale, height: canvas.height * scale)
+        // The video can be panned only as far as its edges.
+        let slack = CGSize(
+            width: max(0, 0.5 - bounds.width / 2 / size.width), height: max(0, 0.5 - bounds.height / 2 / size.height))
+        focus.x = min(max(focus.x, 0.5 - slack.width), 0.5 + slack.width)
+        focus.y = min(max(focus.y, 0.5 - slack.height), 0.5 + slack.height)
+        return CGRect(
+            x: bounds.midX - focus.x * size.width, y: bounds.midY - focus.y * size.height,
+            width: size.width, height: size.height)
+    }
+
+    private var canPan: Bool { video.width > bounds.width + 0.5 || video.height > bounds.height + 0.5 }
+
+    private func moveVideo(from start: CGPoint, by offset: CGSize) {
+        guard video.width > 0 else { return }
+        focus = CGPoint(x: start.x - offset.width / video.width, y: start.y - offset.height / video.height)
+        needsLayout = true
     }
 
     private func withoutAnimation(_ change: () -> Void) {
@@ -203,7 +258,10 @@ final class PreviewNSView: NSView {
         let point = convert(event.locationInWindow, from: nil)
         guard let part = part(at: point), let caption = content?.caption, let layout = captionLayout,
             let canvas = content?.canvas
-        else { return }
+        else {
+            pan = (point, focus, false)
+            return
+        }
         model.beginPlacement(caption.id)
         // Starts from where the caption is drawn, which can differ from its setting near the edges.
         gesture = Gesture(
@@ -216,8 +274,18 @@ final class PreviewNSView: NSView {
     }
 
     override func mouseDragged(with event: NSEvent) {
-        guard var gesture, video.width > 0 else { return }
         let point = convert(event.locationInWindow, from: nil)
+        if let pan {
+            let offset = CGSize(width: point.x - pan.start.x, height: point.y - pan.start.y)
+            guard pan.hasMoved || hypot(offset.width, offset.height) >= 3 else { return }
+            self.pan?.hasMoved = true
+            if canPan {
+                NSCursor.closedHand.set()
+                moveVideo(from: pan.focus, by: offset)
+            }
+            return
+        }
+        guard var gesture, video.width > 0 else { return }
         if !gesture.hasMoved, hypot(point.x - gesture.start.x, point.y - gesture.start.y) < 3 { return }
         gesture.hasMoved = true
         self.gesture = gesture
@@ -238,10 +306,24 @@ final class PreviewNSView: NSView {
     }
 
     override func mouseUp(with event: NSEvent) {
-        guard gesture != nil else { return model.togglePlayback() }
-        gesture = nil
+        if pan?.hasMoved == false { model.togglePlayback() }
+        (gesture, pan) = (nil, nil)
         hover(part(at: convert(event.locationInWindow, from: nil)))
         withoutAnimation(updateControls)
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        guard canPan else { return super.scrollWheel(with: event) }
+        moveVideo(from: focus, by: CGSize(width: event.scrollingDeltaX, height: -event.scrollingDeltaY))
+    }
+
+    /// The preview has fixed sizes, so a pinch moves between them step by step.
+    override func magnify(with event: NSEvent) {
+        if event.phase == .began { pinch = 0 }
+        pinch += event.magnification
+        guard abs(pinch) > 0.25 else { return }
+        model.stepZoom(pinch > 0 ? 1 : -1)
+        pinch = 0
     }
 
     private func snapped(_ position: Double, length: CGFloat) -> Double {
