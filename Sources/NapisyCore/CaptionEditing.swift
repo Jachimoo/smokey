@@ -1,0 +1,177 @@
+import Foundation
+
+public enum Retimer {
+    /// Przenosi czasy ze starych słów na nowy tekst. Niezmienione słowa zachowują swoje czasy,
+    /// a zmienione fragmenty dzielą między siebie czas fragmentu, który zastąpiły.
+    public static func retime(_ caption: Caption, text: String) -> Caption {
+        let tokens = text.split(whereSeparator: \.isWhitespace).map(String.init)
+        guard !tokens.isEmpty else { return caption }
+        let old = caption.words
+        var result = caption
+
+        var pairs = matches(old.map { key($0.text) }, tokens.map(key))
+        pairs.append((old.count, tokens.count))
+        var words: [CaptionWord] = []
+        var oldIndex = 0
+        var newIndex = 0
+        for (oldMatch, newMatch) in pairs {
+            let replaced = Array(old[oldIndex..<oldMatch])
+            let inserted = Array(tokens[newIndex..<newMatch])
+            if !inserted.isEmpty {
+                if replaced.count == inserted.count {
+                    words += zip(inserted, replaced).map { CaptionWord($0, start: $1.start, end: $1.end) }
+                } else {
+                    let nextStart = oldMatch < old.count ? old[oldMatch].start : caption.end
+                    let from = replaced.first?.start ?? words.last?.end ?? caption.start
+                    let to = replaced.last?.end ?? nextStart
+                    if to - from >= minimumWord * Double(inserted.count) {
+                        words += distribute(inserted, from: from, to: to)
+                    } else if let last = words.popLast() {
+                        words += distribute([last.text] + inserted, from: last.start, to: max(to, last.end))
+                    } else if oldMatch < old.count {
+                        // Wstawka przed pierwszym słowem, bez wolnego czasu: dzieli czas z tym słowem.
+                        let shared = distribute(
+                            inserted + [tokens[newMatch]], from: min(from, old[oldMatch].start), to: old[oldMatch].end)
+                        words += shared
+                        oldIndex = oldMatch + 1
+                        newIndex = newMatch + 1
+                        continue
+                    } else {
+                        words += distribute(inserted, from: caption.start, to: caption.end)
+                    }
+                }
+            }
+            if oldMatch < old.count, newMatch < tokens.count {
+                words.append(CaptionWord(tokens[newMatch], start: old[oldMatch].start, end: old[oldMatch].end))
+            }
+            oldIndex = oldMatch + 1
+            newIndex = newMatch + 1
+        }
+        result.words = words
+        return result
+    }
+
+    static let minimumWord = 0.08
+
+    /// Dłuższe słowa dostają proporcjonalnie więcej czasu.
+    static func distribute(_ tokens: [String], from: Double, to: Double) -> [CaptionWord] {
+        let weights = tokens.map { Double($0.count + 1) }
+        let total = weights.reduce(0, +)
+        var cursor = from
+        return zip(tokens, weights).map { token, weight in
+            let start = cursor
+            cursor += max(0, to - from) * weight / total
+            return CaptionWord(token, start: start, end: cursor)
+        }
+    }
+
+    private static func key(_ text: String) -> String {
+        let letters = text.lowercased().filter { $0.isLetter || $0.isNumber }
+        return letters.isEmpty ? text : letters
+    }
+
+    private static func matches(_ a: [String], _ b: [String]) -> [(Int, Int)] {
+        var table = [[Int]](repeating: [Int](repeating: 0, count: b.count + 1), count: a.count + 1)
+        for i in stride(from: a.count - 1, through: 0, by: -1) {
+            for j in stride(from: b.count - 1, through: 0, by: -1) {
+                table[i][j] = a[i] == b[j] ? table[i + 1][j + 1] + 1 : max(table[i + 1][j], table[i][j + 1])
+            }
+        }
+        var result: [(Int, Int)] = []
+        var i = 0
+        var j = 0
+        while i < a.count, j < b.count {
+            if a[i] == b[j] {
+                result.append((i, j))
+                i += 1
+                j += 1
+            } else if table[i + 1][j] >= table[i][j + 1] {
+                i += 1
+            } else {
+                j += 1
+            }
+        }
+        return result
+    }
+
+    /// Przesunięcie zachowuje rytm, przycięcie skraca skrajne słowa, a gdy zabraknie na nie miejsca,
+    /// wszystkie słowa są skalowane do nowego zakresu.
+    public static func setTimes(_ caption: Caption, start: Double, end: Double) -> Caption {
+        var result = caption
+        let start = max(0, start)
+        let end = max(start + minimumCaption, end)
+        result.start = start
+        result.end = end
+
+        let shift = start - caption.start
+        if abs((end - caption.end) - shift) < 0.0005 {
+            result.words = caption.words.map { CaptionWord($0.text, start: $0.start + shift, end: $0.end + shift) }
+            return result
+        }
+        let clamped = caption.words.map {
+            CaptionWord($0.text, start: min(max($0.start, start), end), end: min(max($0.end, start), end))
+        }
+        let hasRoom = zip(clamped, caption.words).allSatisfy { new, old in
+            new.end - new.start >= min(minimumWord, old.end - old.start)
+        }
+        if hasRoom {
+            result.words = clamped
+        } else {
+            let from = caption.words.first?.start ?? caption.start
+            let to = max(from + 0.001, caption.words.last?.end ?? caption.end)
+            let scale = (end - start) / (to - from)
+            result.words = caption.words.map {
+                CaptionWord($0.text, start: start + ($0.start - from) * scale, end: start + ($0.end - from) * scale)
+            }
+        }
+        return result
+    }
+
+    public static let minimumCaption = 0.1
+}
+
+public extension Array where Element == Caption {
+    func index(at time: Double) -> Int? { firstIndex { $0.contains(time) } }
+
+    mutating func setText(at index: Int, _ text: String) {
+        self[index] = Retimer.retime(self[index], text: text)
+    }
+
+    /// Czasy są ograniczane sąsiednimi napisami, żeby napisy nigdy się nie nakładały.
+    mutating func setTimes(at index: Int, start: Double, end: Double, duration: Double) {
+        let lower = index > 0 ? self[index - 1].end : 0
+        let upper = Swift.max(lower, index + 1 < count ? self[index + 1].start : duration)
+        guard upper - lower >= Retimer.minimumCaption else { return }
+        let start = Swift.min(Swift.max(start, lower), upper - Retimer.minimumCaption)
+        let end = Swift.min(Swift.max(end, start + Retimer.minimumCaption), upper)
+        self[index] = Retimer.setTimes(self[index], start: start, end: end)
+    }
+
+    mutating func split(at index: Int, beforeWord word: Int) {
+        let caption = self[index]
+        guard word > 0, word < caption.words.count else { return }
+        let boundary = Swift.min(Swift.max(caption.words[word].start, caption.start), caption.end)
+        let first = Caption(
+            id: caption.id, start: caption.start,
+            end: Swift.min(boundary, caption.words[word - 1].end + Segmenter.tailHold),
+            words: Array<CaptionWord>(caption.words[..<word]))
+        let second = Caption(start: boundary, end: caption.end, words: Array<CaptionWord>(caption.words[word...]))
+        replaceSubrange(index...index, with: [first, second])
+    }
+
+    /// Cięcie wypada przy głowicy odtwarzania, a poza napisem w środku.
+    func splitPoint(at index: Int, time: Double) -> Int? {
+        let caption = self[index]
+        guard caption.words.count > 1 else { return nil }
+        if caption.contains(time), let active = caption.activeWordIndex(at: time), active > 0 { return active }
+        return (caption.words.count + 1) / 2
+    }
+
+    mutating func mergeWithNext(at index: Int) {
+        guard index + 1 < count else { return }
+        let next = self[index + 1]
+        self[index].words += next.words
+        self[index].end = next.end
+        remove(at: index + 1)
+    }
+}
