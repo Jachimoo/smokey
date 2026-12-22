@@ -95,10 +95,6 @@ struct EditorView: View {
         VStack(spacing: 0) {
             HSplitView {
                 PreviewView()
-                    .onTapGesture {
-                        model.endEditing()
-                        model.togglePlayback()
-                    }
                     .frame(minWidth: 480, maxWidth: .infinity, maxHeight: .infinity)
                 StyleInspector().frame(minWidth: 280, idealWidth: 300, maxWidth: 340)
             }

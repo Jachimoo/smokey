@@ -69,7 +69,7 @@ final class CaptionBurner: @unchecked Sendable {
         let style = caption.style ?? style
         let layout = CaptionLayout(words: caption.words, style: style, canvas: canvas)
         let reach = CGFloat(style.outlineWidth + style.fontSize) * layout.scale
-        let region = layout.bounds.insetBy(dx: -reach, dy: -reach)
+        let region = layout.frame.insetBy(dx: -reach, dy: -reach)
             .intersection(CGRect(origin: .zero, size: canvas)).integral
         guard !region.isEmpty,
             let bitmap = CGContext(

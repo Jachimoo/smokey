@@ -139,3 +139,9 @@
 "Restart Now" = "Uruchom ponownie";
 "Later" = "Później";
 "Yellow boat" = "Żółta łódź";
+"Position" = "Położenie";
+"Left or right" = "W lewo lub w prawo";
+"Rotation: %lld°" = "Obrót: %lld°";
+"You can also drag captions on the video." = "Napisy możesz też przeciągać na filmie.";
+"Center" = "Wyśrodkuj";
+"Center the caption horizontally and straighten it" = "Wyśrodkuj napis w poziomie i wyprostuj";

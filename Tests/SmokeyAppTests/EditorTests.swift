@@ -212,6 +212,55 @@ struct EditorTests {
         #expect(model.captions[0].style?.fontSize == 100)
     }
 
+    @Test func captionIsPlacedOnTheVideo() async throws {
+        let preview = try #require(Self.find(PreviewNSView.self, in: window.contentView!))
+        let video = AVMakeRect(aspectRatio: model.canvas, insideRect: preview.bounds.insetBy(dx: 12, dy: 12))
+        #expect(video.width > 400)
+        func center() throws -> CGPoint {
+            let caption = model.captions[0]
+            let layout = CaptionLayout(words: caption.words, style: caption.style ?? model.style, canvas: model.canvas)
+            return CGPoint(
+                x: video.minX + layout.center.x / model.canvas.width * video.width,
+                y: video.minY + layout.center.y / model.canvas.height * video.height)
+        }
+        model.seek(to: 0.2)
+        try await settle()
+
+        let before = model.style.placement
+        var start = try center()
+        try press(preview, start, CGPoint(x: start.x - 90, y: start.y + 120))
+        #expect(model.selection == model.captions[0].id)
+        #expect(abs(model.style.horizontalPosition - (0.5 - 90 / video.width)) < 0.005)
+        #expect(try abs(center().y - start.y - 120) < 1)
+        #expect(model.captions[0].style == nil)
+        model.undo()
+        #expect(model.style.placement == before)
+
+        try await settle()
+        model.styleScope = .caption
+        try press(preview, start, CGPoint(x: start.x + 60, y: start.y + 150))
+        #expect(model.style.placement == before && (model.captions[0].style?.horizontalPosition ?? 0) > 0.55)
+
+        try await settle()
+        start = try center()
+        let caption = model.captions[0]
+        let height = CaptionLayout(words: caption.words, style: caption.style!, canvas: model.canvas).bounds.height
+        let distance = height / 2 * video.height / model.canvas.height + 20
+        let grip = CGPoint(x: start.x, y: start.y + distance)
+        try press(preview, grip, CGPoint(x: start.x + distance * 0.5, y: start.y + distance * 0.866))
+        #expect(model.captions[0].style?.rotation == 30)
+        model.apply(StylePreset.all[1])
+        #expect(model.captions[0].style?.rotation == 30)
+        model.resetPlacement()
+        #expect(model.captions[0].style?.rotation == 0 && model.captions[0].style?.horizontalPosition == 0.5)
+
+        try await settle()
+        let corner = CGPoint(x: video.minX + 5, y: video.maxY - 5)
+        try press(preview, corner, corner)
+        #expect(model.player.rate != 0, "a click beside the caption still plays the video")
+        model.player.pause()
+    }
+
     @Test func captionsAreAccessible() async throws {
         let elements = (timeline.accessibilityChildren() ?? []).compactMap { $0 as? NSAccessibilityElement }
         #expect(elements.map { $0.accessibilityLabel() } == ["raz dwa trzy", "cztery pięć"])
@@ -255,6 +304,21 @@ struct EditorTests {
             timeline.mouseDragged(with: try event(.leftMouseDragged, to.time, to.y))
         }
         timeline.mouseUp(with: try event(.leftMouseUp, to.time, to.y))
+    }
+
+    private func press(_ view: NSView, _ from: CGPoint, _ to: CGPoint) throws {
+        func event(_ type: NSEvent.EventType, _ point: CGPoint) throws -> NSEvent {
+            try #require(
+                NSEvent.mouseEvent(
+                    with: type, location: view.convert(point, to: nil), modifierFlags: [], timestamp: 0,
+                    windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        }
+        view.mouseDown(with: try event(.leftMouseDown, from))
+        if from != to {
+            view.mouseDragged(with: try event(.leftMouseDragged, CGPoint(x: (from.x + to.x) / 2, y: (from.y + to.y) / 2)))
+            view.mouseDragged(with: try event(.leftMouseDragged, to))
+        }
+        view.mouseUp(with: try event(.leftMouseUp, to))
     }
 
     private func space() throws -> NSEvent { try key(49, " ") }

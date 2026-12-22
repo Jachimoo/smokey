@@ -38,10 +38,23 @@ struct StyleInspector: View {
                     ForEach(Self.families, id: \.self) { Text($0).tag($0) }
                 }
                 slider("Size", \.fontSize, 24...160)
-                slider("Height in frame", \.verticalPosition, 0...1)
                 Toggle("Bold", isOn: binding(\.bold))
                 Toggle("All caps", isOn: binding(\.uppercase))
                 ColorPicker("Color", selection: color(\.textColor))
+            }
+            Section("Position") {
+                slider("Left or right", \.horizontalPosition, 0...1) { abs($0 - 0.5) < 0.012 ? 0.5 : $0 }
+                slider("Height in frame", \.verticalPosition, 0...1)
+                slider("Rotation: \(Int(model.editedStyle.rotation.rounded()))°", \.rotation, -180...180) {
+                    PreviewNSView.snapped(rotation: $0, coarse: false)
+                }
+                HStack {
+                    Text("You can also drag captions on the video.").font(.callout).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Center") { model.resetPlacement() }
+                        .help("Center the caption horizontally and straighten it")
+                        .disabled(model.editedStyle.horizontalPosition == 0.5 && model.editedStyle.rotation == 0)
+                }
             }
             Section("Outline, shadow and background") {
                 slider("Outline width", \.outlineWidth, 0...16)
@@ -80,11 +93,13 @@ struct StyleInspector: View {
     }
 
     private func slider(
-        _ title: LocalizedStringKey, _ keyPath: WritableKeyPath<SubtitleStyle, Double>, _ range: ClosedRange<Double>
+        _ title: LocalizedStringKey, _ keyPath: WritableKeyPath<SubtitleStyle, Double>, _ range: ClosedRange<Double>,
+        snap: @escaping (Double) -> Double = { $0 }
     ) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+        let value = binding(keyPath)
+        return VStack(alignment: .leading, spacing: 4) {
             Text(title)
-            Slider(value: binding(keyPath), in: range).labelsHidden().accessibilityLabel(title)
+            Slider(value: Binding(get: { value.wrappedValue }, set: { value.wrappedValue = snap($0) }), in: range).labelsHidden().accessibilityLabel(title)
         }
     }
 
@@ -103,7 +118,7 @@ struct PresetButton: View {
     @Environment(AppModel.self) private var model
     let preset: StylePreset
 
-    private var isActive: Bool { model.editedStyle == preset.style }
+    private var isActive: Bool { model.editedStyle.matches(preset) }
 
     var body: some View {
         Button {
@@ -234,7 +249,7 @@ private enum PresetSample {
     static func image(for preset: StylePreset) -> NSImage {
         if let image = cache[preset.id] { return image }
         var style = preset.style
-        style.verticalPosition = 0.5
+        style.placement = Placement(horizontal: 0.5, vertical: 0.5, rotation: 0)
         let canvas = CGSize(width: 640, height: 220)
         let zoom = 1.75 * 1080 / canvas.height
         style.fontSize *= zoom

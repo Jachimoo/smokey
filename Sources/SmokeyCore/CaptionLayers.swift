@@ -12,6 +12,11 @@ public enum CaptionLayers {
         let frame = CGRect(origin: .zero, size: canvas)
         let root = CALayer()
         root.frame = frame
+        // Paths are rotated instead of layers, so shadows fall straight down and render(in:) matches the screen.
+        func shape(_ path: CGPath, fill: CGColor, shadow: CGFloat = 0) -> CAShapeLayer {
+            var transform = layout.transform
+            return Self.shape(path.copy(using: &transform) ?? path, fill: fill, frame: frame, shadow: shadow)
+        }
 
         if style.backgroundEnabled {
             let radius = min((style.backgroundShape == .lines ? 8 : 18) * layout.scale, layout.bounds.height / 2)
@@ -20,7 +25,7 @@ public enum CaptionLayers {
                 path.addRoundedRect(in: rect, cornerWidth: radius, cornerHeight: radius)
             }
             root.addSublayer(
-                shape(path, fill: style.backgroundColor.cgColor, frame: frame, shadow: style.shadow * layout.scale))
+                shape(path, fill: style.backgroundColor.cgColor, shadow: style.shadow * layout.scale))
         }
 
         let looks = caption.words.indices.map { look(of: $0, in: caption, style: style, activeWord: activeWord) }
@@ -32,10 +37,10 @@ public enum CaptionLayers {
                 root.addSublayer(
                     shape(
                         CGPath(roundedRect: box, cornerWidth: radius, cornerHeight: radius, transform: nil),
-                        fill: looks[word.index].color.cgColor, frame: frame))
+                        fill: looks[word.index].color.cgColor))
             case .marker:
                 root.addSublayer(
-                    shape(markerPath(word.box), fill: looks[word.index].color.cgColor, frame: frame))
+                    shape(markerPath(word.box), fill: looks[word.index].color.cgColor))
             case .none, .color, .reveal:
                 break
             }
@@ -46,7 +51,7 @@ public enum CaptionLayers {
         if style.outlineWidth > 0 {
             let outline = CGMutablePath()
             glyphs.forEach { outline.addPath($0.content.path) }
-            let layer = shape(outline, fill: style.outlineColor.cgColor, frame: frame, shadow: textShadow)
+            let layer = shape(outline, fill: style.outlineColor.cgColor, shadow: textShadow)
             layer.strokeColor = style.outlineColor.cgColor
             layer.lineWidth = CGFloat(style.outlineWidth) * layout.scale * 2
             layer.lineJoin = .round
@@ -61,9 +66,13 @@ public enum CaptionLayers {
             group.frame = frame
             group.addSublayer(
                 shape(
-                    content.path, fill: color.cgColor, frame: frame,
+                    content.path, fill: color.cgColor,
                     shadow: style.outlineWidth > 0 ? 0 : textShadow))
-            content.images.forEach(group.addSublayer)
+            for image in content.images {
+                image.position = image.position.applying(layout.transform)
+                image.setAffineTransform(CGAffineTransform(rotationAngle: atan2(layout.transform.b, layout.transform.a)))
+                group.addSublayer(image)
+            }
             root.addSublayer(group)
         }
         return root
@@ -99,7 +108,7 @@ public enum CaptionLayers {
     }
 
     private static func shape(
-        _ path: CGPath, fill: CGColor, frame: CGRect, shadow: CGFloat = 0
+        _ path: CGPath, fill: CGColor, frame: CGRect, shadow: CGFloat
     ) -> CAShapeLayer {
         let layer = CAShapeLayer()
         layer.frame = frame

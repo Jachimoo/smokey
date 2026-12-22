@@ -65,6 +65,7 @@ final class AppModel {
     @ObservationIgnored private var projectURL: URL?
     @ObservationIgnored private var savedState: Snapshot?
     @ObservationIgnored private var textEdit: (baseline: Caption, registered: Bool)?
+    @ObservationIgnored private var isPlacementRegistered = false
     @ObservationIgnored private var drag: (baseline: [Caption], registered: Bool)?
     @ObservationIgnored private var peaksTask: Task<Void, Never>?
     @ObservationIgnored private var lastStyleChange = Date.distantPast
@@ -666,7 +667,7 @@ final class AppModel {
 
     func apply(_ preset: StylePreset) {
         endEditing()
-        mutate { setEditedStyle(preset.style) }
+        mutate { setEditedStyle(editedStyle.applying(preset)) }
     }
 
     func setStyle<Value>(_ keyPath: WritableKeyPath<SubtitleStyle, Value>, _ value: Value) {
@@ -681,6 +682,35 @@ final class AppModel {
         endEditing()
         mutate { captions[index].style = nil }
         styleScope = .film
+    }
+
+    /// Moves or rotates the caption on the video. The whole gesture is one undo step.
+    func beginPlacement(_ id: Caption.ID) {
+        endEditing()
+        player.pause()
+        clock.isPlaying = false
+        if selection != id { select(id) }
+        if selectedCaption?.style != nil { styleScope = .caption }
+        isPlacementRegistered = false
+    }
+
+    func updatePlacement(_ placement: Placement) {
+        guard placement != editedStyle.placement else { return }
+        if !isPlacementRegistered {
+            registerUndo()
+            isPlacementRegistered = true
+        }
+        var new = editedStyle
+        new.placement = placement
+        setEditedStyle(new)
+    }
+
+    func resetPlacement() {
+        endEditing()
+        var new = editedStyle
+        new.horizontalPosition = 0.5
+        new.rotation = 0
+        mutate { setEditedStyle(new) }
     }
 
     /// One continuous slider or color picker move is one undo step.

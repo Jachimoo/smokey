@@ -215,10 +215,23 @@ private func expectValid(_ caption: Caption, _ comment: Comment? = nil) {
         var object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
         object["backgroundShape"] = nil
         object["shadow"] = nil
+        object["horizontalPosition"] = nil
+        object["rotation"] = nil
         let style = try JSONDecoder().decode(SubtitleStyle.self, from: JSONSerialization.data(withJSONObject: object))
         #expect(style.backgroundShape == .block)
         #expect(style.shadow == 0)
+        #expect(style.horizontalPosition == 0.5 && style.rotation == 0)
         #expect(style.fontFamily == StylePreset.all[2].style.fontFamily)
+    }
+
+    @Test func presetKeepsPlacementSetByHand() {
+        let (lantern, neon) = (StylePreset.all[0], StylePreset.all[1])
+        #expect(lantern.style.applying(neon) == neon.style)
+        var moved = lantern.style
+        moved.placement = Placement(horizontal: 0.2, vertical: 0.8, rotation: -12)
+        let changed = moved.applying(neon)
+        #expect(changed.placement == moved.placement && changed.fontFamily == neon.style.fontFamily)
+        #expect(changed.matches(neon) && !changed.matches(lantern))
     }
 }
 

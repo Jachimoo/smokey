@@ -139,3 +139,9 @@
 "Restart Now" = "Reiniciar ahora";
 "Later" = "Más tarde";
 "Yellow boat" = "Barco amarillo";
+"Position" = "Posición";
+"Left or right" = "Izquierda o derecha";
+"Rotation: %lld°" = "Rotación: %lld°";
+"You can also drag captions on the video." = "También puedes arrastrar los subtítulos en el vídeo.";
+"Center" = "Centrar";
+"Center the caption horizontally and straighten it" = "Centrar el subtítulo en horizontal y enderezarlo";

@@ -46,13 +46,18 @@ public struct SubtitleStyle: Codable, Hashable, Sendable {
     public var backgroundShape: BackgroundShape
     /// Strength of the soft shadow, from 0 to 1.
     public var shadow: Double
+    /// The center of the caption block: 0 is the left edge of the frame, 1 is the right one.
+    public var horizontalPosition: Double
+    /// Clockwise degrees around the center of the caption block.
+    public var rotation: Double
 
     public init(
         fontFamily: String, bold: Bool, fontSize: Double, uppercase: Bool = false, textColor: RGBA,
         outlineColor: RGBA, outlineWidth: Double, backgroundEnabled: Bool = false,
         backgroundColor: RGBA = RGBA(0, 0, 0, 0.7), verticalPosition: Double = 0.14,
         highlight: HighlightMode, highlightColor: RGBA,
-        backgroundShape: BackgroundShape = .block, shadow: Double = 0
+        backgroundShape: BackgroundShape = .block, shadow: Double = 0, horizontalPosition: Double = 0.5,
+        rotation: Double = 0
     ) {
         self.fontFamily = fontFamily
         self.bold = bold
@@ -68,9 +73,11 @@ public struct SubtitleStyle: Codable, Hashable, Sendable {
         self.highlightColor = highlightColor
         self.backgroundShape = backgroundShape
         self.shadow = shadow
+        self.horizontalPosition = horizontalPosition
+        self.rotation = rotation
     }
 
-    /// Projects saved before line backgrounds and shadows existed lack these fields.
+    /// The last four fields were added later, so older projects lack them.
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         self.init(
@@ -87,7 +94,9 @@ public struct SubtitleStyle: Codable, Hashable, Sendable {
             highlight: try values.decode(HighlightMode.self, forKey: .highlight),
             highlightColor: try values.decode(RGBA.self, forKey: .highlightColor),
             backgroundShape: try values.decodeIfPresent(BackgroundShape.self, forKey: .backgroundShape) ?? .block,
-            shadow: try values.decodeIfPresent(Double.self, forKey: .shadow) ?? 0)
+            shadow: try values.decodeIfPresent(Double.self, forKey: .shadow) ?? 0,
+            horizontalPosition: try values.decodeIfPresent(Double.self, forKey: .horizontalPosition) ?? 0.5,
+            rotation: try values.decodeIfPresent(Double.self, forKey: .rotation) ?? 0)
     }
 }
 
@@ -125,6 +134,34 @@ public struct StylePreset: Identifiable, Sendable {
     ]
 }
 
+public struct Placement: Hashable, Sendable {
+    public var horizontal, vertical, rotation: Double
+
+    public init(horizontal: Double, vertical: Double, rotation: Double) {
+        self.horizontal = horizontal
+        self.vertical = vertical
+        self.rotation = rotation
+    }
+}
+
 public extension SubtitleStyle {
+    var placement: Placement {
+        get { Placement(horizontal: horizontalPosition, vertical: verticalPosition, rotation: rotation) }
+        set { (horizontalPosition, verticalPosition, rotation) = (newValue.horizontal, newValue.vertical, newValue.rotation) }
+    }
+
+    /// A placement set by hand survives a change of the preset.
+    func applying(_ preset: StylePreset) -> SubtitleStyle {
+        var new = preset.style
+        if !StylePreset.all.contains(where: { $0.style.placement == placement }) { new.placement = placement }
+        return new
+    }
+
+    func matches(_ preset: StylePreset) -> Bool {
+        var other = preset.style
+        other.placement = placement
+        return self == other
+    }
+
     static let `default` = StylePreset.all[0].style
 }

@@ -106,6 +106,53 @@ func timed(_ text: String, start: Double = 0, step: Double = 0.4) -> [CaptionWor
         }
     }
 
+    @Test(arguments: [CGSize(width: 1920, height: 1080), CGSize(width: 1080, height: 1920)])
+    func movedAndRotatedBlockStaysInsideFrame(canvas: CGSize) {
+        let words = timed("żółta łódź płynie szybciej")
+        for preset in StylePreset.all {
+            for horizontal in [0.0, 0.3, 0.5, 1.0] {
+                for rotation in stride(from: -180.0, through: 180, by: 15) {
+                    var style = preset.style
+                    style.placement = Placement(horizontal: horizontal, vertical: 0.5, rotation: rotation)
+                    let frame = CaptionLayout(words: words, style: style, canvas: canvas).frame
+                    #expect(
+                        CGRect(origin: .zero, size: canvas).insetBy(dx: -1, dy: -1).contains(frame),
+                        "\(preset.name) \(horizontal) \(rotation) \(frame)")
+                }
+            }
+        }
+    }
+
+    @Test func placementMovesAndTurnsClockwise() {
+        let canvas = CGSize(width: 1920, height: 1080)
+        var style = SubtitleStyle.default
+        style.placement = Placement(horizontal: 0.3, vertical: 0.6, rotation: 90)
+        let layout = CaptionLayout(words: timed("raz dwa"), style: style, canvas: canvas)
+        #expect(abs(layout.center.x - 576) < 0.5 && abs(layout.center.y - 648) < 0.5)
+        #expect(abs(layout.frame.width - layout.bounds.height) < 0.5)
+        let last = CGPoint(x: layout.words[1].box.midX, y: layout.words[1].box.midY).applying(layout.transform)
+        #expect(last.y < layout.center.y, "after a clockwise quarter turn the text reads downwards")
+
+        style.rotation = 0
+        let right = CaptionLayout(words: timed("raz dwa"), style: style, canvas: canvas)
+        style.horizontalPosition = 0.7
+        let moved = CaptionLayout(words: timed("raz dwa"), style: style, canvas: canvas)
+        #expect(abs(moved.bounds.midX - right.bounds.midX - 768) < 0.5)
+        #expect(abs(moved.bounds.width - right.bounds.width) < 0.5)
+    }
+
+    @Test func wideCaptionWrapsInsteadOfStayingInTheMiddle() {
+        let canvas = CGSize(width: 1080, height: 1920)
+        let words = timed("sprawdzimy czy żółta łódź płynie")
+        var style = StylePreset.all[1].style
+        let middle = CaptionLayout(words: words, style: style, canvas: canvas)
+        style.horizontalPosition = 0.25
+        let left = CaptionLayout(words: words, style: style, canvas: canvas)
+        #expect(left.center.x < canvas.width * 0.42)
+        #expect(left.lineCount > middle.lineCount)
+        #expect(abs(left.words[0].box.height - middle.words[0].box.height) < 0.5, "the font keeps its size")
+    }
+
     @Test func scalesWithResolution() {
         let words = timed("żółta łódź płynie")
         let small = CaptionLayout(words: words, style: .default, canvas: CGSize(width: 1920, height: 1080)).bounds

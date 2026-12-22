@@ -13,13 +13,18 @@ let usage = """
       smokey-cli sample <landscape|portrait|hdr|silent> <output.mp4> [speech.aiff]
       smokey-cli style <preset> <landscape|portrait> <output.png>
       smokey-cli patches <hdr.mp4> <output.mp4>
+    A preset can carry a placement: Neon@horizontal,vertical,rotation, such as Neon@0.3,0.6,-15
     """
 
 func file(_ index: Int) -> URL { URL(filePath: args[index]) }
 
 func preset(_ index: Int) -> SubtitleStyle {
-    guard args.count > index, let match = StylePreset.all.first(where: { $0.name == args[index] }) else { return .default }
-    return match.style
+    guard args.count > index else { return .default }
+    let parts = args[index].split(separator: "@")
+    var style = StylePreset.all.first { $0.name == parts[0] }?.style ?? .default
+    let numbers = parts.dropFirst().first?.split(separator: ",").compactMap { Double($0) } ?? []
+    if numbers.count == 3 { style.placement = Placement(horizontal: numbers[0], vertical: numbers[1], rotation: numbers[2]) }
+    return style
 }
 
 func captions(_ transcriptURL: URL, video: URL, style: SubtitleStyle) async throws -> [Caption] {

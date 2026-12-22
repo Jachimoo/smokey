@@ -34,9 +34,10 @@ The first transcription downloads the model (1.6 GB) to `~/Library/Application S
    - **new caption:** double-click an empty spot on the caption lane,
    - **deleting:** select a caption or a word and press Backspace.
 4. Scroll and zoom the timeline with the trackpad (or ⌘ and the mouse wheel). **Split…** sets how many words and lines one caption can have.
-5. Pick one of the four styles (Lantern, Neon, Paper, Cinema) or make your own. The switch above the styles decides whether you change the **Whole video** or only **This caption**. A caption with its own style has a palette icon on the timeline.
-6. To make one word stand out, click it on the timeline and set its highlight and color under **Selected word**. The highlight can show only while the word is spoken or for the whole caption.
-7. Choose MP4 with burned-in captions or SRT from the **Export** menu.
+5. Place captions directly on the video: drag one to move it, or drag the round handle to rotate it. It catches at the center and at right angles; hold Shift to rotate in 15° steps. The text always stays inside the frame. The **Position** section has the same settings as sliders.
+6. Pick one of the four styles (Lantern, Neon, Paper, Cinema) or make your own. The switch above the styles decides whether changes, including the position, apply to the **Whole video** or only to **This caption**. A caption with its own style has a palette icon on the timeline.
+7. To make one word stand out, click it on the timeline and set its highlight and color under **Selected word**. The highlight can show only while the word is spoken or for the whole caption.
+8. Choose MP4 with burned-in captions or SRT from the **Export** menu.
 
 | Shortcut | Action |
 | --- | --- |

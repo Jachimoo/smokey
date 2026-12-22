@@ -1,7 +1,8 @@
 import AppKit
 import CoreText
 
-/// The single source of truth for caption placement. Coordinates are frame pixels with a bottom-left origin.
+/// The single source of truth for caption placement. Coordinates are frame pixels with a bottom-left origin,
+/// and they describe the block before `transform` rotates it around `center`.
 public struct CaptionLayout {
     public struct Word {
         public let index: Int
@@ -16,6 +17,10 @@ public struct CaptionLayout {
     /// Padded line rectangles, for a background that follows the length of each line.
     public let lineBounds: [CGRect]
     public let scale: CGFloat
+    public let center: CGPoint
+    public let transform: CGAffineTransform
+    /// The upright rectangle around the rotated block.
+    public var frame: CGRect { bounds.applying(transform) }
 
     static let widthFraction: CGFloat = 0.88
     static let edgeMargin: CGFloat = 0.03
@@ -24,7 +29,10 @@ public struct CaptionLayout {
         let scale = min(canvas.width, canvas.height) / 1080
         self.scale = scale
         let padding = CGFloat(28) * scale
-        let maxWidth = canvas.width * Self.widthFraction - 2 * padding
+        let angle = -CGFloat(style.rotation) * .pi / 180
+        let (cosine, sine) = (abs(cos(angle)), abs(sin(angle)))
+        let reach = min(canvas.width / max(cosine, 0.001), canvas.height / max(sine, 0.001))
+        let maxWidth = reach * Self.widthFraction - 2 * padding
 
         var size = CGFloat(style.fontSize) * scale
         var measured = Self.measure(source, style: style, size: size)
@@ -42,24 +50,37 @@ public struct CaptionLayout {
         let space = max(size * 0.24, Self.width(of: " ", font: font)) + CGFloat(style.outlineWidth) * scale * 0.5
             + (style.highlight == .box ? size * 0.12 : 0)
 
-        let lines = Self.breakLines(measured.map(\.width), space: space, maxWidth: maxWidth)
+        // Near a side edge the lines get shorter, because a full-width block could not move sideways at all.
+        let side = min(max(2 * min(style.horizontalPosition, 1 - style.horizontalPosition), 0.5), 1)
+        let lineLimit = max(maxWidth * CGFloat(side), measured.map(\.width).max() ?? 0)
+        let lines = Self.breakLines(measured.map(\.width), space: space, maxWidth: lineLimit)
         lineCount = lines.count
 
         let blockHeight = CGFloat(lines.count) * lineHeight
-        let margin = min(canvas.width, canvas.height) * Self.edgeMargin + padding * 0.6
-        let lowest = blockHeight / 2 + margin
-        let highest = max(lowest, canvas.height - lowest)
-        let centerY = min(max(canvas.height * CGFloat(style.verticalPosition), lowest), highest)
+        let lineWidths = lines.map { range in
+            measured[range].map(\.width).reduce(0, +) + space * CGFloat(range.count - 1)
+        }
+        let widest = lineWidths.max() ?? 0
+        let half = CGSize(width: widest / 2 + padding, height: blockHeight / 2 + padding * 0.6)
+        let margin = min(canvas.width, canvas.height) * Self.edgeMargin
+        let center = CGPoint(
+            x: Self.clamp(
+                canvas.width * CGFloat(style.horizontalPosition), length: canvas.width,
+                margin: half.width * cosine + half.height * sine + margin),
+            y: Self.clamp(
+                canvas.height * CGFloat(style.verticalPosition), length: canvas.height,
+                margin: half.width * sine + half.height * cosine + margin))
+        self.center = center
+        transform = CGAffineTransform(translationX: center.x, y: center.y)
+            .rotated(by: angle)
+            .translatedBy(x: -center.x, y: -center.y)
 
         var placed: [Word] = []
-        var widest: CGFloat = 0
         var rows: [CGRect] = []
         for (row, range) in lines.enumerated() {
-            let widths = measured[range].map(\.width)
-            let lineWidth = widths.reduce(0, +) + space * CGFloat(max(0, widths.count - 1))
-            widest = max(widest, lineWidth)
-            var x = (canvas.width - lineWidth) / 2
-            let bottom = centerY + blockHeight / 2 - CGFloat(row + 1) * lineHeight
+            let lineWidth = lineWidths[row]
+            var x = center.x - lineWidth / 2
+            let bottom = center.y + blockHeight / 2 - CGFloat(row + 1) * lineHeight
             rows.append(
                 CGRect(x: x, y: bottom, width: lineWidth, height: lineHeight)
                     .insetBy(dx: -padding * 0.8, dy: -lineHeight * 0.02))
@@ -74,8 +95,11 @@ public struct CaptionLayout {
         words = placed
         lineBounds = rows
         bounds = CGRect(
-            x: (canvas.width - widest) / 2, y: centerY - blockHeight / 2, width: widest, height: blockHeight
-        ).insetBy(dx: -padding, dy: -padding * 0.6)
+            x: center.x - half.width, y: center.y - half.height, width: 2 * half.width, height: 2 * half.height)
+    }
+
+    private static func clamp(_ value: CGFloat, length: CGFloat, margin: CGFloat) -> CGFloat {
+        margin * 2 > length ? length / 2 : min(max(value, margin), length - margin)
     }
 
     public static func font(for style: SubtitleStyle, size: CGFloat) -> CTFont {
