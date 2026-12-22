@@ -346,6 +346,7 @@ final class AppModel {
 
     private func mutate(_ change: () -> Void) {
         registerUndo()
+        textEdit = nil
         change()
         updateActiveCaption()
     }
@@ -355,6 +356,7 @@ final class AppModel {
         history.registerUndo(withTarget: self) { model in
             MainActor.assumeIsolated {
                 model.registerUndo()
+                model.textEdit = nil
                 model.captions = snapshot.captions
                 model.style = snapshot.style
                 model.updateActiveCaption()
@@ -363,7 +365,7 @@ final class AppModel {
     }
 
     private var fieldUndoManager: UndoManager? {
-        (NSApp.keyWindow?.firstResponder as? NSTextView)?.undoManager
+        (window?.firstResponder as? NSTextView)?.undoManager
     }
 
     func undo() {
@@ -374,7 +376,12 @@ final class AppModel {
         if let field = fieldUndoManager, field.canRedo { field.redo() } else if history.canRedo { history.redo() }
     }
 
-    private func endEditing() { NSApp.keyWindow?.makeFirstResponder(nil) }
+    /// keyWindow jest puste, gdy aplikacja działa w tle, a pole tekstowe nadal może być aktywne.
+    private var window: NSWindow? {
+        NSApp.keyWindow ?? NSApp.mainWindow ?? NSApp.windows.first { $0.identifier?.rawValue == "main" }
+    }
+
+    private func endEditing() { window?.makeFirstResponder(nil) }
 
     func beginTextEdit(_ id: Caption.ID) {
         guard let caption = captions.first(where: { $0.id == id }) else { return }

@@ -72,7 +72,11 @@ struct CaptionRow: View {
             Button("Usuń", role: .destructive) { model.delete(caption.id) }
         }
         .onAppear { draft = caption.text }
-        .onChange(of: caption.text) { _, text in if !isFocused { draft = text } }
+        .onChange(of: caption.text) { _, text in
+            // Podczas pisania różnią się tylko odstępami; inna treść oznacza podział, łączenie albo cofnięcie.
+            let typed = draft.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            if !isFocused || typed != text { draft = text }
+        }
         .onChange(of: draft) { _, text in if isFocused { model.updateText(caption.id, text) } }
         .onChange(of: isFocused) { _, focused in
             if focused {
