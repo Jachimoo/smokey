@@ -6,6 +6,18 @@ A native macOS app that adds captions to videos. Speech is recognized by a Whisp
 
 The name is a Polish pun: a speech bubble is *dymek*, a small puff of smoke, so a caption is a *smokey*.
 
+![The smokey editor: a video with a highlighted caption, the style panel and the timeline](docs/editor.png)
+
+## Screenshots
+
+Captions can be moved and rotated directly on the video, also in vertical clips:
+
+![A vertical video with a rotated caption in the Stickers style](docs/vertical.png)
+
+Six of the 14 styles, as frames from exported videos (Neon, Paper, Headline, Typewriter, Handwriting, Candy):
+
+![Six caption styles on the same video frame](docs/styles.png)
+
 ## Requirements
 
 - a Mac with Apple Silicon and macOS 14 or later
