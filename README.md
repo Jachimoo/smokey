@@ -113,3 +113,7 @@ The spoken language is a separate setting: you can choose one of 14 languages or
 - Word times after a text change are estimated from the length of the words.
 - Changing the font size does not split the captions again. Use **Split…** above the timeline for that.
 - The app has a local signature. On another Mac, Gatekeeper will block the first launch.
+
+## License
+
+[MIT](LICENSE)
